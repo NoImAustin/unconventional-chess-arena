@@ -1,0 +1,41 @@
+{
+  "name": "unconventional-chess-arena",
+  "version": "1.0.0-beta",
+  "description": "Play chess against unconventional bots and experiment with unusual variants.",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "discover:bots": "node scripts/discover-bots.js",
+    "discover:variants": "node scripts/discover-variants.js",
+    "validate": "node scripts/validate-build.js",
+    "test": "node --experimental-vm-modules node_modules/.bin/vitest run 2>/dev/null || node scripts/validate-build.js",
+    "test:watch": "node --experimental-vm-modules node_modules/.bin/vitest",
+    "build:manifest": "npm run discover:bots && npm run discover:variants",
+    "postinstall": "npm run build:manifest"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.0",
+    "chess.js": "^1.4.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "stockfish": "^10.0.2",
+    "uuid": "^11.1.1"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0",
+    "vitest": "^1.6.0"
+  },
+  "keywords": [
+    "chess",
+    "bots",
+    "variants",
+    "games"
+  ],
+  "type": "module",
+  "author": "Unconventional Chess Arena",
+  "license": "MIT"
+}

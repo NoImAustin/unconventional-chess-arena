@@ -1,0 +1,20 @@
+{
+  "id": "defensive-fortress",
+  "name": "Defensive Fortress",
+  "description": "Prioritizes safety, solid structures, and avoiding unnecessary sacrifices. Keeps its king safe, avoids weakening moves, and is hard to break down — but rarely takes the initiative.",
+  "difficulty": "easy",
+  "category": "standard-board",
+  "icon": "wall",
+  "version": "1.0.0",
+  "tags": ["defensive", "solid", "safe"],
+  "specialAbilities": [
+    "Prioritizes king safety and solidity",
+    "Avoids unnecessary sacrifices",
+    "Hard to break down",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "safetyWeight": { "type": "number", "min": 0, "max": 100, "default": 80, "label": "Safety emphasis" }
+  }
+}
+

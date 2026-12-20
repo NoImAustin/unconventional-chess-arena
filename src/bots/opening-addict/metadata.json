@@ -1,0 +1,19 @@
+{
+  "id": "opening-addict",
+  "name": "Opening Addict",
+  "description": "Plays strong opening theory from a built-in book. Once the game leaves its opening knowledge, it becomes unpredictable and plays weaker moves. Strong early, erratic late.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "book",
+  "version": "1.0.0",
+  "tags": ["opening", "theory", "book"],
+  "specialAbilities": [
+    "Plays opening theory from a built-in book",
+    "Becomes unpredictable after leaving book",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "bookDepth": { "type": "number", "min": 1, "max": 20, "default": 8, "label": "Opening book plies" }
+  }
+}
+

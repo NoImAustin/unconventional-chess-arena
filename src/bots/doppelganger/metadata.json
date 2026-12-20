@@ -1,0 +1,19 @@
+{
+  "id": "doppelganger",
+  "name": "Doppelganger",
+  "description": "Attempts to mirror the player's moves. If you open with e4, it may answer e5. If you develop a knight, it develops a knight. A shadow that follows your lead.",
+  "difficulty": "easy",
+  "category": "experimental",
+  "icon": "shadow",
+  "version": "1.0.0",
+  "tags": ["mirror", "copycat", "experimental"],
+  "specialAbilities": [
+    "Mirrors player's move ideas",
+    "Copies piece types and patterns",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "mirrorProbability": { "type": "number", "min": 0, "max": 100, "default": 70, "label": "Mirror probability" }
+  }
+}
+

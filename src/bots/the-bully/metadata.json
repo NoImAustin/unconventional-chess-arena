@@ -1,0 +1,19 @@
+{
+  "id": "the-bully",
+  "name": "The Bully",
+  "description": "Prioritizes checks, attacks, and forcing moves. Constantly pressures the opponent, giving no respite. Aggressive and noisy, but not always sound.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "fist",
+  "version": "1.0.0",
+  "tags": ["checks", "forcing", "aggressive"],
+  "specialAbilities": [
+    "Prioritizes checks and forcing moves",
+    "Constant pressure on opponent",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "checkPriority": { "type": "number", "min": 0, "max": 100, "default": 75, "label": "Check priority" }
+  }
+}
+

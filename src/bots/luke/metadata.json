@@ -1,0 +1,14 @@
+{
+  "id": "luke",
+  "name": "Luke",
+  "description": "The mystery at the top of the arena. Nobody knows his true rating — ???? — only that he plays the strongest chess this site can produce. No weaknesses found yet.",
+  "difficulty": "????",
+  "category": "house",
+  "icon": "crown",
+  "elo": "????",
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "featured", "rated", "boss"],
+  "specialAbilities": ["Maximum-strength engine play", "No measurable weaknesses"],
+  "configSchema": {}
+}

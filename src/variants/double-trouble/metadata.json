@@ -1,0 +1,19 @@
+{
+  "id": "double-trouble",
+  "name": "Double Trouble",
+  "description": "Each player receives two moves per turn. You can move the same piece twice or two different pieces. Checkmate can be delivered on either of the two moves.",
+  "difficulty": "medium",
+  "category": "variant",
+  "icon": "double",
+  "version": "1.0.0",
+  "tags": ["double-trouble", "two-moves", "variant"],
+  "rulesSummary": [
+    "Two moves per turn per player",
+    "May move the same piece twice or two different pieces",
+    "Turn passes after two moves (or if the position ends)",
+    "Checkmate on either move ends the game"
+  ],
+  "specialAbilities": ["Two moves per turn"],
+  "configSchema": {}
+}
+

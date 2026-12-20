@@ -1,0 +1,17 @@
+{
+  "id": "knightmare",
+  "name": "Knightmare",
+  "description": "Can only move knights. All other pieces are frozen. A pure knight-based opponent — dangerous if you let its knights fork your pieces, but helpless without them.",
+  "difficulty": "easy",
+  "category": "restricted-pieces",
+  "icon": "horse",
+  "version": "1.0.0",
+  "tags": ["knights-only", "restricted"],
+  "specialAbilities": [
+    "Can only move knights",
+    "All other pieces frozen",
+    "Legal knight moves only"
+  ],
+  "configSchema": {}
+}
+

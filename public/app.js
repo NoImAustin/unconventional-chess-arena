@@ -1,0 +1,1530 @@
+/**
+ * Unconventional Chess Arena — frontend application.
+ * Single-page, fetch-driven, renders bots/variants from the API.
+ * No images: pieces are Unicode symbols (beta).
+ */
+
+const API = '/api';
+
+// Unicode chess pieces
+const PIECES = {
+  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
+};
+
+const state = {
+  bots: [],
+  variants: [],
+  page: 'home',
+  gameId: null,
+  playerColor: 'w',
+  botId: null,
+  variantId: 'standard',
+  selectedSquare: null,
+  legalMoves: [],        // verbose moves from engine
+  legalTargets: new Set(),
+  board: [],             // 8x8
+  turn: 'w',
+  inCheck: false,
+  status: 'active',
+  result: null,
+  reason: null,
+  variantState: null,
+  botUI: null,
+  botStats: null,
+  thinking: false,
+
+  // Chessboard instance
+  chessboard: null,
+
+  // Stats (persisted in localStorage)
+  stats: null,
+};
+
+// ---- Router ----
+const router = {
+  routes: {
+    home: '#page-home',
+    arena: '#page-arena',
+    variants: '#page-variants',
+    'bot-detail': '#page-bot-detail',
+    game: '#page-game',
+    achievements: '#page-achievements',
+  },
+  go(name, params) {
+    // Navigating away mid-drag must never leave a stuck ghost piece behind
+    if (state.chessboard) { try { state.chessboard.cancelDrag(); } catch {} }
+    // Hide all pages
+    document.querySelectorAll('.page').forEach((el) => {
+      el.classList.remove('block');
+      el.style.display = 'none';
+    });
+    state.page = name;
+    document.querySelectorAll('.nav-link').forEach((a) => {
+      a.classList.toggle('active', a.dataset.nav === name);
+    });
+    const el = document.querySelector(this.routes[name]);
+    if (!el) {
+      console.error('Unknown page', name);
+      return;
+    }
+    el.style.display = 'block';
+    el.classList.add('block');
+
+    window.scrollTo(0, 0);
+
+    trackEvent('page_view', { page: name });
+    if (name === 'home') this._renderHome();
+    else if (name === 'arena') this._renderArena();
+    else if (name === 'variants') this._renderVariants();
+    else if (name === 'bot-detail') this._renderBotDetail(params.id);
+    else if (name === 'game') initGame();
+    else if (name === 'achievements') this._renderAchievements();
+  },
+  async _renderHome() {
+    await loadBots();
+    await loadVariants();
+    const featuredBots = state.bots.filter((b) => b.tags && b.tags.includes('featured')).slice(0, 4);
+    const featuredVariants = state.variants.filter((v) => v.tags && v.tags.includes('featured')).slice(0, 4);
+    const recentBots = [...state.bots].reverse().slice(0, 4);
+    renderGrid('home-featured-bots', featuredBots, (b) => router.go('bot-detail', { id: b.id }));
+    renderGrid('home-featured-variants', featuredVariants, (v) => {
+      app.openOpponentPicker(v.id);
+    });
+    renderGrid('home-recent-bots', recentBots, (b) => router.go('bot-detail', { id: b.id }));
+    const statsEl = document.getElementById('home-stats');
+    if (statsEl) {
+      const house = state.bots.filter((b) => b.category === 'house').length;
+      statsEl.innerHTML = `
+        <span class="home-stat"><strong>${state.bots.length}</strong> bots</span>
+        <span class="home-stat"><strong>${house}</strong> house bots</span>
+        <span class="home-stat"><strong>${state.variants.length}</strong> variants</span>`;
+    }
+  },
+  async _renderArena() {
+    await loadBots();
+    const grid = document.getElementById('arena-grid');
+    const empty = document.getElementById('arena-empty');
+    const selCat = document.getElementById('arena-filter-category');
+    const selDif = document.getElementById('arena-filter-difficulty');
+    const search = document.getElementById('arena-search');
+    const sortSel = document.getElementById('arena-sort');
+
+    const cats = [...new Set(state.bots.map((b) => b.category))];
+    const difs = [...new Set(state.bots.map((b) => b.difficulty))];
+    selCat.innerHTML = '<option value="all">All Categories</option>' + cats.map((c) => `<option value="${c}">${escapeHtml(c)}</option>`).join('');
+    selDif.innerHTML = '<option value="all">All Difficulties</option>' + difs.map((d) => `<option value="${d}">${escapeHtml(d)}</option>`).join('');
+
+    const apply = () => {
+      const cat = selCat.value;
+      const dif = selDif.value;
+      const q = search.value.toLowerCase();
+      let list = state.bots.filter((b) =>
+        (cat === 'all' || b.category === cat) &&
+        (dif === 'all' || b.difficulty === dif) &&
+        (b.name.toLowerCase().includes(q) || b.description.toLowerCase().includes(q) || b.tags.some((t) => t.toLowerCase().includes(q)))
+      );
+      const sort = sortSel.value;
+      if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+      else if (sort === 'difficulty') list.sort((a, b) => a.difficulty.localeCompare(b.difficulty));
+      else list.sort((a, b) => a.category.localeCompare(b.category));
+      grid.innerHTML = '';
+      if (!list.length) { empty.style.display = 'block'; return; }
+      empty.style.display = 'none';
+      list.forEach((b) => {
+        const card = document.createElement('article');
+        card.className = 'card' + (b.tags && b.tags.includes('featured') ? ' featured' : '');
+        card.innerHTML = `
+          <div class="card-icon">${iconFor(b.icon)}</div>
+          <h3>${escapeHtml(b.name)}</h3>
+          <p>${escapeHtml(b.description)}</p>
+          <div class="card-meta">
+            <span class="badge">${escapeHtml(b.difficulty)}</span>
+            ${b.elo != null ? `<span class="badge" style="color:var(--accent);border-color:var(--accent)">${escapeHtml(b.elo)} Elo</span>` : ''}
+            <span class="badge">${escapeHtml(b.category)}</span>
+          </div>
+          <button class="btn btn-primary card-play-btn" onclick="event.stopPropagation(); app.openColorPicker({ variantId: 'standard', botId: '${b.id}' })">▶ Play</button>
+        `;
+        card.onclick = () => {
+          router.go('bot-detail', { id: b.id });
+        };
+        grid.appendChild(card);
+      });
+    };
+    selCat.onchange = apply;
+    selDif.onchange = apply;
+    search.oninput = apply;
+    sortSel.onchange = apply;
+    apply();
+  },
+  async _renderVariants() {
+    await loadVariants();
+    renderGrid('variants-grid', state.variants, (v) => {
+      app.openOpponentPicker(v.id);
+    });
+  },
+  async _renderBotDetail(id) {
+    try {
+      const r = await fetch(`${API}/bots/${id}`);
+      if (!r.ok) throw new Error('Bot not found');
+      const bot = await r.json();
+      const content = document.getElementById('bot-detail-content');
+      content.innerHTML = `
+        <div class="bot-detail-main">
+          <div class="bot-detail-header">
+            <div class="bot-icon">${iconFor(bot.icon)}</div>
+            <h2>${escapeHtml(bot.name)}</h2>
+            <p>${escapeHtml(bot.description)}</p>
+            <div class="bot-meta">
+              <span class="badge">${escapeHtml(bot.difficulty)}</span>
+              ${bot.elo != null ? `<span class="badge" style="color:var(--accent);border-color:var(--accent)">${escapeHtml(bot.elo)} Elo</span>` : ''}
+              <span class="badge">${escapeHtml(bot.category)}</span>
+              ${(bot.tags || []).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join('')}
+            </div>
+            <div class="bot-abilities">
+              <h4>Special abilities</h4>
+              <ul>${(bot.specialAbilities || []).map((a) => `<li>${escapeHtml(a)}</li>`).join('')}</ul>
+            </div>
+          </div>
+        </div>
+        <div class="bot-detail-side">
+          <div class="detail-card">
+            <h4>Start a game</h4>
+            <p>Standard chess against this bot. You'll pick your colour (White, Black or Random) next.</p>
+          </div>
+          <button class="btn btn-primary btn-large bot-start-btn" onclick="app.startBotGame('${id}')">▶ Start Game</button>
+        </div>
+      `;
+    } catch (err) {
+      document.getElementById('bot-detail-content').innerHTML = `<p style="color:var(--danger)">Error loading bot: ${escapeHtml(err.message)}</p>`;
+    }
+  },
+  async _renderAchievements() {
+    loadStats();
+    const viewSel = document.getElementById('ach-view');
+    const statsView = document.getElementById('ach-stats-view');
+    const leaderboardView = document.getElementById('ach-leaderboard-view');
+
+    const apply = () => {
+      if (viewSel.value === 'stats') {
+        statsView.style.display = 'block';
+        leaderboardView.style.display = 'none';
+        renderStats();
+      } else {
+        statsView.style.display = 'none';
+        leaderboardView.style.display = 'block';
+        renderLeaderboard();
+      }
+    };
+    viewSel.onchange = apply;
+    apply();
+  },
+};
+
+window.router = router;
+
+// ---- Stats / Achievements (localStorage persisted) ----
+const STATS_STORAGE_KEY = 'uca_stats_v1';
+
+const DEFAULT_STATS = {
+  playerName: 'Player',
+  gamesPlayed: 0,
+  gamesWon: 0,
+  gamesLost: 0,
+  gamesDrawn: 0,
+  winsByBot: {},
+  lossesByBot: {},
+  variantsPlayed: {},
+  totalMoves: 0,
+  achievements: {},
+};
+
+function loadStats() {
+  try {
+    const raw = localStorage.getItem(STATS_STORAGE_KEY);
+    if (raw) {
+      state.stats = { ...DEFAULT_STATS, ...JSON.parse(raw) };
+    } else {
+      state.stats = { ...DEFAULT_STATS };
+    }
+  } catch {
+    state.stats = { ...DEFAULT_STATS };
+  }
+}
+
+function saveStats() {
+  try {
+    localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(state.stats));
+  } catch {
+    // best-effort
+  }
+  syncProgress();
+}
+
+function recordGameResult(botId, variantId, result) {
+  trackEvent('game_finished', { botId, variantId, result });
+  if (!state.stats) return;
+  state.stats.gamesPlayed++;
+  if (result === 'win') state.stats.gamesWon++;
+  else if (result === 'loss') state.stats.gamesLost++;
+  else if (result === 'draw') state.stats.gamesDrawn++;
+
+  if (botId) {
+    if (result === 'win') {
+      state.stats.winsByBot[botId] = (state.stats.winsByBot[botId] || 0) + 1;
+    } else if (result === 'loss') {
+      state.stats.lossesByBot[botId] = (state.stats.lossesByBot[botId] || 0) + 1;
+    }
+  }
+
+  if (variantId) {
+    state.stats.variantsPlayed[variantId] = (state.stats.variantsPlayed[variantId] || 0) + 1;
+  }
+
+  checkAchievements();
+  saveStats();
+}
+
+function checkAchievements() {
+  const s = state.stats;
+  const ach = state.stats.achievements;
+  const now = Date.now();
+
+  const totalWins = Object.values(s.winsByBot || {}).reduce((a, b) => a + b, 0);
+  const botsBeaten = Object.keys(s.winsByBot || {}).length;
+  const gamesPlayed = s.gamesPlayed;
+
+  const definitions = [
+    { id: 'first-win', condition: totalWins >= 1 },
+    { id: 'five-wins', condition: totalWins >= 5 },
+    { id: 'ten-wins', condition: totalWins >= 10 },
+    { id: 'bot-collector', condition: botsBeaten >= 5 },
+    { id: 'master-of-all', condition: botsBeaten >= 26 },
+    { id: 'centurion', condition: gamesPlayed >= 100 },
+    { id: 'blunderfish-bane', condition: !!(s.winsByBot && s.winsByBot.blunderfish) },
+    { id: 'kingless-conqueror', condition: !!(s.winsByBot && s.winsByBot.kingless) },
+    { id: 'chaos-tamer', condition: !!(s.winsByBot && s.winsByBot['chaos-engine']) },
+    { id: 'pacifist-overcome', condition: !!(s.winsByBot && s.winsByBot.pacifist) },
+  ];
+
+  for (const d of definitions) {
+    if (!ach[d.id] && d.condition) {
+      ach[d.id] = { unlocked: true, at: now };
+    }
+  }
+}
+
+function getAchievementDefinitions() {
+  return [
+    { id: 'first-win', name: 'First Victory', icon: '🏆', desc: 'Win your first game against any bot.' },
+    { id: 'five-wins', name: 'Rising Star', icon: '⭐', desc: 'Win 5 games total.' },
+    { id: 'ten-wins', name: 'Veteran', icon: '🎖️', desc: 'Win 10 games total.' },
+    { id: 'bot-collector', name: 'Bot Collector', icon: '🤖', desc: 'Beat 5 different bots.' },
+    { id: 'master-of-all', name: 'Master of All', icon: '👑', desc: 'Beat all 26 bots.' },
+    { id: 'centurion', name: 'Centurion', icon: '💯', desc: 'Play 100 games.' },
+    { id: 'blunderfish-bane', name: 'Blunderfish Bane', icon: '🐟', desc: 'Beat Blunderfish.' },
+    { id: 'kingless-conqueror', name: 'Kingless Conqueror', icon: '👑', desc: 'Beat Kingless.' },
+    { id: 'chaos-tamer', name: 'Chaos Tamer', icon: '🎲', desc: 'Beat Chaos Engine.' },
+    { id: 'pacifist-overcome', name: 'Pacifist Overcome', icon: '🛡️', desc: 'Beat Pacifist.' },
+  ];
+}
+
+function renderStats() {
+  const s = state.stats;
+  const grid = document.getElementById('ach-stats-grid');
+  const totalWins = Object.values(s.winsByBot || {}).reduce((a, b) => a + b, 0);
+  const botsBeaten = Object.keys(s.winsByBot || {}).length;
+  const totalLosses = Object.values(s.lossesByBot || {}).reduce((a, b) => a + b, 0);
+
+  grid.innerHTML = `
+    <div class="ach-stat-card">
+      <div class="stat-value">${s.gamesPlayed}</div>
+      <div class="stat-label">Games Played</div>
+    </div>
+    <div class="ach-stat-card">
+      <div class="stat-value">${s.gamesWon}</div>
+      <div class="stat-label">Games Won</div>
+    </div>
+    <div class="ach-stat-card">
+      <div class="stat-value">${s.gamesLost}</div>
+      <div class="stat-label">Games Lost</div>
+    </div>
+    <div class="ach-stat-card">
+      <div class="stat-value">${botsBeaten}</div>
+      <div class="stat-label">Bots Beaten</div>
+    </div>
+    <div class="ach-stat-card">
+      <div class="stat-value">${totalWins > 0 ? ((totalWins / s.gamesPlayed) * 100).toFixed(1) : 0}%</div>
+      <div class="stat-label">Win Rate</div>
+    </div>
+    <div class="ach-stat-card">
+      <div class="stat-value">${Object.keys(s.variantsPlayed || {}).length}</div>
+      <div class="stat-label">Variants Tried</div>
+    </div>
+  `;
+
+  // Achievements go in their own full-width grid (4 per row), NOT inside the stats grid
+  const achDefs = getAchievementDefinitions();
+  const achGrid = document.getElementById('achievements-grid');
+  if (achGrid) {
+    achGrid.innerHTML = '';
+    for (const d of achDefs) {
+      const unlocked = s.achievements[d.id] && s.achievements[d.id].unlocked;
+      const card = document.createElement('div');
+      card.className = 'achievement-card ' + (unlocked ? 'unlocked' : 'locked');
+      card.innerHTML = `
+        <div class="ach-icon">${d.icon}</div>
+        <h4>${escapeHtml(d.name)}</h4>
+        <p>${escapeHtml(d.desc)}</p>
+        ${unlocked ? '<span class="badge" style="background:var(--success);color:#fff">Unlocked</span>' : '<span class="badge">Locked</span>'}
+      `;
+      achGrid.appendChild(card);
+    }
+  }
+}
+
+function renderLeaderboard() {
+  const list = document.getElementById('leaderboard-list');
+  const s = state.stats;
+  const winsByBot = s.winsByBot || {};
+
+  // Build leaderboard entries from localStorage of all players? 
+  // Since we only have localStorage (single user), show this player's stats as a "leaderboard of 1"
+  // plus a friendly message.
+  const totalWins = Object.values(winsByBot).reduce((a, b) => a + b, 0);
+
+  list.innerHTML = `
+    <div class="leaderboard-entry rank-1">
+      <span class="leaderboard-rank">1</span>
+      <span class="leaderboard-name">${escapeHtml(s.playerName)}</span>
+      <span class="leaderboard-value">${totalWins} wins</span>
+    </div>
+  `;
+}
+
+window.app = {
+  startBotGame: (botId) => {
+    app.openColorPicker({ variantId: 'standard', botId });
+  },
+};
+
+// ---- Board themes (settings) ----
+const BOARD_THEMES = [
+  { id: 'classic', name: 'Classic Brown', light: '#f0d9b5', dark: '#b58863' },
+  { id: 'mono', name: 'Black & White', light: '#ececec', dark: '#4d4d4d' },
+  { id: 'blue', name: 'Blue & White', light: '#dee3e6', dark: '#8ca2ad' },
+  { id: 'green', name: 'Green & White', light: '#eeeed2', dark: '#769656' },
+  { id: 'purple', name: 'Purple', light: '#e8e0f0', dark: '#7359a3' },
+];
+const BOARD_THEME_KEY = 'uca_board_theme';
+
+function loadBoardTheme() {
+  try {
+    const id = localStorage.getItem(BOARD_THEME_KEY);
+    state.boardTheme = BOARD_THEMES.some((t) => t.id === id) ? id : 'classic';
+  } catch {
+    state.boardTheme = 'classic';
+  }
+}
+
+function applyBoardTheme(id) {
+  const theme = BOARD_THEMES.find((t) => t.id === id) || BOARD_THEMES[0];
+  state.boardTheme = theme.id;
+  const el = document.getElementById('chessboard');
+  if (el) {
+    el.style.setProperty('--sq-light', theme.light);
+    el.style.setProperty('--sq-dark', theme.dark);
+  }
+  document.querySelectorAll('.theme-option').forEach((btn) => {
+    btn.classList.toggle('selected', btn.dataset.theme === theme.id);
+  });
+}
+
+function renderThemeOptions() {
+  const grid = document.getElementById('theme-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (const t of BOARD_THEMES) {
+    const btn = document.createElement('button');
+    btn.className = 'theme-option' + (state.boardTheme === t.id ? ' selected' : '');
+    btn.dataset.theme = t.id;
+    btn.onclick = () => app.selectTheme(t.id);
+    const preview = document.createElement('div');
+    preview.className = 'theme-preview';
+    preview.style.background = `conic-gradient(${t.dark} 25%, ${t.light} 0 50%, ${t.dark} 0 75%, ${t.light} 0)`;
+    const label = document.createElement('div');
+    label.className = 'theme-name';
+    label.textContent = t.name;
+    btn.appendChild(preview);
+    btn.appendChild(label);
+    grid.appendChild(btn);
+  }
+}
+
+window.app.openSettings = () => {
+  loadBoardTheme();
+  renderThemeOptions();
+  applyBoardTheme(state.boardTheme);
+  document.getElementById('settings-overlay').style.display = 'flex';
+};
+window.app.closeSettings = () => {
+  document.getElementById('settings-overlay').style.display = 'none';
+};
+window.app.selectTheme = (id) => {
+  state.boardTheme = id;
+  try { localStorage.setItem(BOARD_THEME_KEY, id); } catch {}
+  applyBoardTheme(id);
+};
+
+// ---- Opponent picker (variant games: let the player choose the level/bot) ----
+// Direct bot picks from the Arena skip this popup entirely (e.g. Blunderfish
+// is a fixed personality), but variant games always ask who to face.
+function renderOpponentList(filter = '') {
+  const list = document.getElementById('opponent-list');
+  if (!list) return;
+  const q = filter.trim().toLowerCase();
+  const matches = (b) => !q || b.name.toLowerCase().includes(q) || b.description.toLowerCase().includes(q) || String(b.difficulty).toLowerCase().includes(q) || String(b.elo ?? '').includes(q);
+  const house = (state.bots || []).filter((b) => b.category === 'house' && matches(b));
+  // Rated ladder order: strongest first (Luke's "????" counts as highest)
+  house.sort((a, b) => {
+    const ea = a.elo === '????' ? Infinity : Number(a.elo) || 0;
+    const eb = b.elo === '????' ? Infinity : Number(b.elo) || 0;
+    return eb - ea;
+  });
+  const casual = (state.bots || []).filter((b) => b.category !== 'house' && matches(b));
+  list.innerHTML = '';
+  if (!house.length && !casual.length) {
+    list.innerHTML = '<p class="settings-note">No bots match that search.</p>';
+    return;
+  }
+  const section = (title, items) => {
+    if (!items.length) return;
+    const h = document.createElement('div');
+    h.className = 'opponent-section';
+    h.textContent = title;
+    list.appendChild(h);
+    for (const b of items) {
+      const btn = document.createElement('button');
+      btn.className = 'opponent-row';
+      const quirk = (b.specialAbilities && b.specialAbilities[0]) || b.description;
+      const badgeText = b.elo != null ? `${b.elo} Elo` : b.difficulty;
+      btn.innerHTML = `
+        <span class="opponent-icon">${iconFor(b.icon)}</span>
+        <span class="opponent-meta">
+          <span class="opponent-name">${escapeHtml(b.name)}</span>
+          <span class="opponent-quirk" style="display:block">${escapeHtml(quirk)}</span>
+        </span>
+        <span class="badge">${escapeHtml(badgeText)}</span>`;
+      btn.onclick = () => app.selectOpponent(b.id);
+      list.appendChild(btn);
+    }
+  };
+  section('House Bots — rated ladder', house);
+  section('Casual Bots — quirks & gimmicks', casual);
+}
+
+window.app.openOpponentPicker = async (variantId) => {
+  state._pendingVariant = variantId;
+  await loadBots();
+  const search = document.getElementById('opponent-search');
+  if (search) { search.value = ''; search.oninput = () => renderOpponentList(search.value); }
+  renderOpponentList('');
+  document.getElementById('opponent-overlay').style.display = 'flex';
+};
+
+window.app.closeOpponentPicker = () => {
+  document.getElementById('opponent-overlay').style.display = 'none';
+};
+
+window.app.selectOpponent = (botId) => {
+  app.closeOpponentPicker();
+  app.openColorPicker({ variantId: state._pendingVariant || state.variantId, botId });
+};
+
+// ---- Colour picker (before every game: White / Random / Black) ----
+window.app.openColorPicker = (pending) => {
+  state._pendingGame = pending || { variantId: state.variantId, botId: state.botId };
+  document.getElementById('color-overlay').style.display = 'flex';
+};
+
+window.app.closeColorPicker = () => {
+  document.getElementById('color-overlay').style.display = 'none';
+};
+
+window.app.selectColor = (choice) => {
+  app.closeColorPicker();
+  const pending = state._pendingGame || {};
+  state.variantId = pending.variantId || 'standard';
+  state.botId = pending.botId || null;
+  state.playerColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
+  router.go('game');
+};
+
+// ---- Accounts (optional signup: saved stats, achievements, leaderboard) ----
+function updateAuthButton() {
+  const btn = document.getElementById('auth-btn');
+  if (!btn) return;
+  btn.textContent = state.user ? `👤 ${state.user.name}` : 'Sign up';
+}
+
+function syncProgress() {
+  if (!state.user || !state._authToken) return;
+  clearTimeout(state._syncTimer);
+  state._syncTimer = setTimeout(async () => {
+    try {
+      await fetch(`${API}/auth/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state._authToken}` },
+        body: JSON.stringify({ stats: state.stats }),
+      });
+    } catch { /* offline — localStorage still has it */ }
+  }, 600);
+}
+
+async function loadAuth() {
+  try {
+    state._authToken = localStorage.getItem('uca_auth_token');
+  } catch { state._authToken = null; }
+  updateAuthButton();
+  if (!state._authToken) return;
+  try {
+    const r = await fetch(`${API}/auth/me`, { headers: { Authorization: `Bearer ${state._authToken}` } });
+    if (!r.ok) throw new Error('expired');
+    const data = await r.json();
+    state.user = data.user;
+    if (data.user && data.user.stats && (data.user.stats.gamesPlayed || 0) > (state.stats?.gamesPlayed || 0)) {
+      state.stats = { ...DEFAULT_STATS, ...data.user.stats };
+      try { localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(state.stats)); } catch {}
+    }
+    updateAuthButton();
+  } catch {
+    state._authToken = null;
+    state.user = null;
+    try { localStorage.removeItem('uca_auth_token'); } catch {}
+    updateAuthButton();
+  }
+}
+
+window.app.openAuth = (mode) => {
+  const form = document.getElementById('auth-form');
+  const toggleLine = document.getElementById('auth-toggle-line');
+  const accountView = document.getElementById('auth-account-view');
+  if (state.user) {
+    // Logged in: show account management instead of the form
+    if (form) form.style.display = 'none';
+    if (toggleLine) toggleLine.style.display = 'none';
+    if (accountView) {
+      accountView.style.display = 'block';
+      const s = state.stats || {};
+      document.getElementById('account-info').innerHTML = `
+        <li>👤 <strong>${escapeHtml(state.user.name)}</strong> · ${escapeHtml(state.user.email)}</li>
+        <li>🎮 ${s.gamesPlayed || 0} games played · ${s.gamesWon || 0} won · win rate ${s.gamesPlayed ? ((s.gamesWon / s.gamesPlayed) * 100).toFixed(1) : 0}%</li>
+        <li>🤖 Bots beaten: ${Object.keys(s.winsByBot || {}).length} / 32</li>`;
+      document.getElementById('account-new-name').value = state.user.name;
+    }
+    document.getElementById('auth-overlay').style.display = 'flex';
+    return;
+  }
+  if (form) form.style.display = '';
+  if (toggleLine) toggleLine.style.display = '';
+  if (accountView) accountView.style.display = 'none';
+  app.setAuthMode(mode || state._authMode || 'signup');
+  document.getElementById('auth-overlay').style.display = 'flex';
+};
+
+window.app.logout = () => {
+  state.user = null;
+  state._authToken = null;
+  try { localStorage.removeItem('uca_auth_token'); } catch {}
+  updateAuthButton();
+  app.closeAuth();
+  notify('Logged out — your stats stay saved on this device as guest data');
+};
+
+async function authPost(path, body) {
+  const r = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${state._authToken}` },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+window.app.changeName = async () => {
+  const status = document.getElementById('account-status');
+  const name = document.getElementById('account-new-name').value.trim();
+  try {
+    const data = await authPost('/auth/profile', { name });
+    state.user = data.user;
+    updateAuthButton();
+    status.textContent = 'Name updated ✓';
+    status.className = 'feedback-status ok';
+  } catch (e) { status.textContent = e.message; status.className = 'feedback-status error'; }
+};
+
+window.app.changePassword = async () => {
+  const status = document.getElementById('account-status');
+  const currentPassword = document.getElementById('account-current-password').value;
+  const newPassword = document.getElementById('account-new-password').value;
+  try {
+    const data = await authPost('/auth/password', { currentPassword, newPassword });
+    if (data.token) {
+      state._authToken = data.token;
+      try { localStorage.setItem('uca_auth_token', data.token); } catch {}
+    }
+    document.getElementById('account-current-password').value = '';
+    document.getElementById('account-new-password').value = '';
+    status.textContent = 'Password changed ✓';
+    status.className = 'feedback-status ok';
+  } catch (e) { status.textContent = e.message; status.className = 'feedback-status error'; }
+};
+
+window.app.deleteAccount = async (btn) => {
+  const status = document.getElementById('account-status');
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = '1';
+    btn.textContent = 'Click again to confirm deletion';
+    status.textContent = 'Enter your current password above, then click Delete again.';
+    status.className = 'feedback-status';
+    return;
+  }
+  const password = document.getElementById('account-current-password').value;
+  try {
+    await authPost('/auth/delete', { password });
+    state.user = null;
+    state._authToken = null;
+    try { localStorage.removeItem('uca_auth_token'); } catch {}
+    updateAuthButton();
+    app.closeAuth();
+    notify('Account deleted');
+  } catch (e) {
+    btn.dataset.armed = '';
+    btn.textContent = 'Delete account';
+    status.textContent = e.message;
+    status.className = 'feedback-status error';
+  }
+};
+
+window.app.closeAuth = () => {
+  document.getElementById('auth-overlay').style.display = 'none';
+};
+
+window.app.setAuthMode = (mode) => {
+  state._authMode = mode;
+  const signup = mode === 'signup';
+  document.getElementById('auth-title').textContent = signup ? 'Create your account' : 'Welcome back';
+  document.getElementById('auth-submit-btn').textContent = signup ? 'Create account' : 'Log in';
+  document.getElementById('auth-toggle-text').textContent = signup ? 'Already have an account?' : 'New here?';
+  document.getElementById('auth-toggle-link').textContent = signup ? 'Log in' : 'Sign up';
+  document.getElementById('auth-name-row').style.display = signup ? '' : 'none';
+  document.getElementById('auth-email').placeholder = signup ? 'Email' : 'Email or username';
+  document.getElementById('auth-password').autocomplete = signup ? 'new-password' : 'current-password';
+  const st = document.getElementById('auth-status');
+  if (st) { st.textContent = ''; st.className = 'feedback-status'; }
+};
+
+window.app.submitAuth = async (event) => {
+  event.preventDefault();
+  const status = document.getElementById('auth-status');
+  const mode = state._authMode || 'signup';
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const name = document.getElementById('auth-name').value.trim();
+  status.textContent = 'One moment…';
+  status.className = 'feedback-status';
+  try {
+    const body = mode === 'signup'
+      ? { name, email, password, stats: state.stats }
+      : { login: email, password };
+    const r = await fetch(`${API}/auth/${mode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'Something went wrong');
+    state._authToken = data.token;
+    try { localStorage.setItem('uca_auth_token', data.token); } catch {}
+    state.user = data.user;
+    // Merge: server stats win if ahead, otherwise upload local progress
+    if (data.user && data.user.stats && (data.user.stats.gamesPlayed || 0) > (state.stats?.gamesPlayed || 0)) {
+      state.stats = { ...DEFAULT_STATS, ...data.user.stats };
+      try { localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(state.stats)); } catch {}
+    } else {
+      syncProgress();
+    }
+    updateAuthButton();
+    trackEvent(mode === 'signup' ? 'signup' : 'login', {});
+    app.closeAuth();
+    const nudge = document.getElementById('signup-nudge');
+    if (nudge) nudge.style.display = 'none';
+    notify(mode === 'signup' ? `Welcome, ${state.user.name}! Stats saved 🎉` : `Welcome back, ${state.user.name}!`);
+  } catch (err) {
+    status.textContent = err.message;
+    status.className = 'feedback-status error';
+  }
+};
+
+window.app.dismissSignupNudge = () => {
+  const nudge = document.getElementById('signup-nudge');
+  if (nudge) nudge.style.display = 'none';
+};
+
+window.app.setRating = (n) => {
+  state._feedbackRating = n;
+  document.querySelectorAll('#feedback-stars button').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.star) <= n);
+  });
+};
+
+window.app.submitFeedback = async (event) => {
+  event.preventDefault();
+  const status = document.getElementById('feedback-status');
+  const name = document.getElementById('feedback-name').value.trim();
+  const message = document.getElementById('feedback-message').value.trim();
+  if (!message) { status.textContent = 'Please write a message first.'; status.className = 'feedback-status error'; return; }
+  status.textContent = 'Sending…';
+  status.className = 'feedback-status';
+  try {
+    const r = await fetch(`${API}/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, message, rating: state._feedbackRating || null }),
+    });
+    if (!r.ok) throw new Error('Request failed');
+    status.textContent = 'Thanks! Your feedback was saved. ❤️';
+    status.className = 'feedback-status ok';
+    document.getElementById('feedback-message').value = '';
+    document.getElementById('feedback-name').value = '';
+    state._feedbackRating = null;
+    document.querySelectorAll('#feedback-stars button').forEach((b) => b.classList.remove('active'));
+  } catch {
+    status.textContent = 'Could not send right now — please try again later.';
+    status.className = 'feedback-status error';
+  }
+};
+
+// ---- Helpers ----
+async function loadBots() {
+  const r = await fetch(`${API}/bots`);
+  const j = await r.json();
+  state.bots = j.bots || [];
+}
+async function loadVariants() {
+  const r = await fetch(`${API}/variants`);
+  const j = await r.json();
+  state.variants = j.variants || [];
+}
+function renderGrid(id, items, onClick) {
+  const grid = document.getElementById(id);
+  grid.innerHTML = '';
+  items.forEach((item) => {
+    const card = document.createElement('article');
+    card.className = 'card' + (item.tags && item.tags.includes('featured') ? ' featured' : '');
+    card.innerHTML = `
+      <div class="card-icon">${iconFor(item.icon)}</div>
+      <h3>${escapeHtml(item.name)}</h3>
+      <p>${escapeHtml(item.description)}</p>
+      <div class="card-meta">
+        <span class="badge">${escapeHtml(item.difficulty)}</span>
+        <span class="badge">${escapeHtml(item.category)}</span>
+      </div>
+    `;
+    card.onclick = () => onClick(item);
+    grid.appendChild(card);
+  });
+}
+function iconFor(name) {
+  const icons = {
+    fish: '🐟', shield: '🛡️', coin: '💰', gift: '🎁', crown: '👑', mirror: '🪞',
+    dice: '🎲', book: '📖', trophy: '🏆', flash: '⚡', shadow: '👤', wall: '🧱',
+    horse: '🐎', pawn: '♙', queen: '♛', fist: '👊', head: '🧠', clock: '⏳',
+    brain: '🧠', question: '❓', secret: '🤫', boss: '👹', mind: '🌀', glitch: '🌀',
+    circle: '⭕', double: '♾️', virus: '🦠',
+  };
+  return icons[name] || '🤖';
+}
+function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+function authHeaders(extra = {}) {
+  return state._authToken ? { ...extra, Authorization: `Bearer ${state._authToken}` } : extra;
+}
+
+function trackEvent(type, meta = {}) {
+  try {
+    fetch(`${API}/analytics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ type, meta }),
+    }).catch(() => {});
+  } catch { /* analytics never breaks the app */ }
+}
+
+function notify(msg, error) {
+  const n = document.getElementById('game-notification');
+  n.textContent = msg;
+  n.className = 'game-notification show ' + (error ? 'error' : '');
+  setTimeout(() => n.classList.remove('show'), 2500);
+}
+
+// ---- Game page ----
+async function initGame() {
+  // Fresh board for every new game — no stale selection/highlights from the last one
+  if (state.chessboard) { try { state.chessboard.destroy(); } catch {} state.chessboard = null; }
+  state.selectedSquare = null;
+  state.legalTargets = new Set();
+  state.premove = null;
+  state._premoveTargets = null;
+  state.history = [];
+  state.captures = { w: [], b: [] };
+  state.thinking = false;
+  // Secret Objectives must have an opponent — ask first, never default silently
+  if (state.variantId === 'secret-objectives' && !state.botId) {
+    app.openOpponentPicker(state.variantId);
+    return;
+  }
+  try {
+    const res = await fetch(`${API}/game/create`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        variantId: state.variantId,
+        botId: state.botId || null,
+        playerColor: state.playerColor,
+        botConfig: state.botConfig || {},
+      }),
+    });
+    if (!res.ok) throw new Error('Failed to create game');
+    const st = await res.json();
+    applyGameState(st);
+    renderGame();
+    trackEvent('game_started', { botId: state.botId, variantId: state.variantId, color: state.playerColor });
+    // If bot moves first
+    if (st.status === 'active' && st.turn === st.botColor && st.botColor) {
+      await triggerBotMove();
+    }
+  } catch (err) {
+    notify(err.message, true);
+  }
+}
+
+async function triggerBotMove() {
+  state.thinking = true;
+  renderGame();
+  try {
+    const res = await fetch(`${API}/game/${state.gameId}/bot-move`, { method: 'POST', headers: authHeaders() });
+    if (!res.ok) {
+      let msg = 'Bot move failed';
+      try { const e = await res.json(); if (e && e.error) msg = e.error; } catch {}
+      throw new Error(msg);
+    }
+    const st = await res.json();
+    state.thinking = false;
+    applyGameState(st);
+    renderGame();
+    if (st.status === 'over') showGameOver(st);
+  } catch (err) {
+    state.thinking = false;
+    renderGame();
+    notify('Bot error: ' + err.message, true);
+  }
+}
+
+function applyGameState(st) {
+  state.gameId = st.id;
+  state.playerColor = st.playerColor;
+  state.botId = st.botId;
+  state.variantId = st.variantId;
+  state.turn = st.turn;
+  state.inCheck = st.inCheck;
+  state.status = st.status;
+  state.result = st.result;
+  state.reason = st.reason;
+  state.board = st.board || [];
+  state.legalMoves = st.legalMoves || [];
+  state.verboseMoves = st.verboseMoves || [];
+  state.legalTargets = new Set(st.verboseMoves ? st.verboseMoves.filter((m) => !m.pass).map((m) => m.to) : []);
+  state.variantState = st.variantState;
+  state.botUI = st.botUI;
+  state.botStats = st.botStats;
+  state.botColor = st.botColor || (state.playerColor === 'w' ? 'b' : 'w');
+  state.history = st.history || [];
+  state.captures = st.captures || { w: [], b: [] };
+  state.lastBotMoveSan = st.lastBotMoveSan || null;
+}
+
+function renderGame() {
+  const page = document.getElementById('page-game');
+  page.style.display = 'block';
+  page.classList.add('block');
+
+  // Player bars: opponent on top, you at the bottom (chess.com style)
+  const botName = state.botUI ? state.botUI.name : 'Opponent';
+  const nameTop = document.getElementById('name-top');
+  if (nameTop) nameTop.textContent = botName;
+  const avatarTop = document.getElementById('avatar-top');
+  if (avatarTop) avatarTop.textContent = state.botUI ? iconFor(state.botUI.icon) : '🤖';
+
+  const statusEl = document.getElementById('game-status');
+  if (state.status === 'over') {
+    statusEl.textContent = 'Game over';
+  } else if (state.thinking) {
+    statusEl.textContent = 'Bot thinking…';
+  } else {
+    const isMyTurn = state.turn === state.playerColor;
+    statusEl.textContent = isMyTurn ? 'Your turn' : (state.botUI ? state.botUI.name + "'s turn" : 'Opponent turn');
+    statusEl.style.color = isMyTurn ? 'var(--success)' : 'var(--accent)';
+  }
+
+  const badge = document.getElementById('game-variant-badge');
+  const hint = document.getElementById('board-hint');
+  const vs = state.variantState;
+  if (vs) {
+    badge.style.display = '';
+    badge.textContent = vs.variant;
+    let msg = vs.message || '';
+    if (vs.movesLeft !== undefined) msg += ` (${vs.movesLeft} move${vs.movesLeft !== 1 ? 's' : ''} left)`;
+    hint.textContent = msg;
+  } else {
+    badge.style.display = 'none';
+    hint.textContent = '';
+  }
+
+  renderCaptured();
+  renderMoves();
+  renderBoard();
+  renderVariantPanel();
+  tryExecutePremove();
+
+  if (state.status === 'over') {
+    showGameOver({ result: state.result, reason: state.reason });
+  } else {
+    document.getElementById('game-over-overlay').style.display = 'none';
+  }
+}
+
+function renderBoard() {
+  if (!state.chessboard) {
+    state.chessboard = new window.Chessboard('chessboard', {
+      orientation: state.playerColor === 'b' ? 'black' : 'white',
+      onSquareClick: (squareId) => handleSquareClick(squareId),
+      canDrag: (squareId) => canPlayerMoveFrom(squareId),
+      onDragStart: (squareId) => handleSquareClick(squareId, { fromDrag: true }),
+      onDrop: (from, to) => handleDrop(from, to),
+      onDragCancel: () => {
+        state.selectedSquare = null;
+        state._premoveTargets = null;
+        state.legalTargets = new Set();
+        renderBoard();
+      },
+    });
+  }
+  state.chessboard.setBoard(state.board);
+  applyBoardTheme(state.boardTheme || 'classic');
+  if (state.selectedSquare) {
+    state.chessboard.setSelection(state.selectedSquare, Array.from(state.legalTargets));
+  } else {
+    state.chessboard.clearSelection();
+  }
+  // Highlight the last move played; ALWAYS reset first so a new game
+  // never inherits the previous game's last-move highlight.
+  const hist = state.history || [];
+  const last = hist[hist.length - 1];
+  if (last && last.from && last.to) state.chessboard.setLastMove(last.from, last.to);
+  else state.chessboard.setLastMove(null, null);
+}
+
+function findKingSquare(color, board) {
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const p = board[r][f];
+    if (p && p.color === color && p.type === 'k') return String.fromCharCode(97 + f) + (8 - r);
+  }
+  return null;
+}
+
+function handleSquareClick(squareId, opts = {}) {
+  if (state.status === 'over') return;
+  if (state.turn !== state.playerColor || state.thinking) { handlePremoveClick(squareId, opts.fromDrag); return; }
+
+  // Clicking the selected piece again deselects it (drag-start exempts this)
+  if (!opts.fromDrag && squareId === state.selectedSquare) {
+    state.selectedSquare = null;
+    state.legalTargets = new Set();
+    renderBoard();
+    return;
+  }
+
+  const piece = pieceAt(squareId);
+
+  if (state.selectedSquare && state.legalTargets.has(squareId)) {
+    attemptMove(state.selectedSquare, squareId);
+    return;
+  }
+
+  if (piece && piece.color === state.playerColor) {
+    const targets = state.verboseMoves
+      .filter((m) => m.from === squareId && !m.pass)
+      .map((m) => m.to);
+    if (targets.length) {
+      state.selectedSquare = squareId;
+      state.legalTargets = new Set(targets);
+      renderBoard();
+    }
+  }
+}
+
+function canPlayerMoveFrom(squareId) {
+  if (state.status === 'over') return false;
+  const piece = pieceAt(squareId);
+  if (!piece || piece.color !== state.playerColor) return false;
+  // During the opponent's turn, dragging plots a premove instead
+  if (state.turn !== state.playerColor || state.thinking) return true;
+  return state.verboseMoves.some((m) => m.from === squareId && !m.pass);
+}
+
+// Pseudo-legal targets for premove plotting (ignores check; legality is
+// re-checked against the real position when the premove executes)
+function pseudoTargets(fromSq) {
+  const piece = pieceAt(fromSq);
+  const targets = new Set();
+  if (!piece) return targets;
+  const { f, r } = coordToPos(fromSq);
+  const at = (ff, rr) => (ff < 0 || ff > 7 || rr < 0 || rr > 7) ? undefined : state.board[rr][ff];
+  const sqName = (ff, rr) => String.fromCharCode(97 + ff) + (8 - rr);
+  const color = piece.color;
+  const enemy = color === 'w' ? 'b' : 'w';
+  const capturable = (t) => t && t.color === enemy && t.type !== 'k';
+  if (piece.type === 'p') {
+    const dir = color === 'w' ? -1 : 1;
+    const startRow = color === 'w' ? 6 : 1;
+    if (!at(f, r + dir)) {
+      targets.add(sqName(f, r + dir));
+      if (r === startRow && !at(f, r + 2 * dir)) targets.add(sqName(f, r + 2 * dir));
+    }
+    for (const df of [-1, 1]) {
+      const t = at(f + df, r + dir);
+      if (capturable(t)) targets.add(sqName(f + df, r + dir));
+    }
+  } else if (piece.type === 'n' || piece.type === 'k') {
+    const offs = piece.type === 'n'
+      ? [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
+      : [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+    for (const [df, dr] of offs) {
+      const t = at(f + df, r + dr);
+      if (t !== undefined && (!t || capturable(t))) targets.add(sqName(f + df, r + dr));
+    }
+  } else {
+    const dirs = piece.type === 'b' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+      : piece.type === 'r' ? [[-1,0],[1,0],[0,-1],[0,1]]
+      : [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]];
+    for (const [df, dr] of dirs) {
+      for (let d = 1; d <= 7; d++) {
+        const t = at(f + df * d, r + dr * d);
+        if (t === undefined) break;
+        if (!t) targets.add(sqName(f + df * d, r + dr * d));
+        else { if (capturable(t)) targets.add(sqName(f + df * d, r + dr * d)); break; }
+      }
+    }
+  }
+  return targets;
+}
+
+function setPremove(from, to) {
+  state.premove = { from, to };
+  state.selectedSquare = null;
+  state._premoveTargets = null;
+  renderBoard();
+  if (state.chessboard) state.chessboard.setPremove(from, to);
+}
+
+function clearPremove() {
+  state.premove = null;
+  if (state.chessboard) state.chessboard.setPremove(null, null);
+}
+
+function handlePremoveClick(squareId, fromDrag = false) {
+  // Clicking the plotting piece again cancels the premove plot
+  if (!fromDrag && squareId === state.selectedSquare) {
+    state.selectedSquare = null;
+    state._premoveTargets = null;
+    renderBoard();
+    return;
+  }
+  if (state.selectedSquare && state._premoveTargets && state._premoveTargets.has(squareId)) {
+    setPremove(state.selectedSquare, squareId);
+    return;
+  }
+  const piece = pieceAt(squareId);
+  if (piece && piece.color === state.playerColor) {
+    clearPremove();
+    state.selectedSquare = squareId;
+    state._premoveTargets = pseudoTargets(squareId);
+    if (state.chessboard) state.chessboard.setSelection(squareId, [...state._premoveTargets]);
+    return;
+  }
+  clearPremove();
+  state.selectedSquare = null;
+  state._premoveTargets = null;
+  renderBoard();
+}
+
+function tryExecutePremove() {
+  if (state.status !== 'active' || state.turn !== state.playerColor || state.thinking) return;
+  if (!state.premove) {
+    // Discard any half-plotted premove selection when the turn arrives
+    if (state._premoveTargets) {
+      state._premoveTargets = null;
+      state.selectedSquare = null;
+      if (state.chessboard) state.chessboard.clearSelection();
+    }
+    return;
+  }
+  const { from, to } = state.premove;
+  clearPremove();
+  const candidates = (state.verboseMoves || []).filter((m) => m.from === from && m.to === to && !m.pass);
+  if (!candidates.length) { notify('Premove no longer legal — discarded'); return; }
+  if (candidates.length > 1 || candidates[0].promotion) { showPromotionPicker(candidates); return; }
+  makePlayerMove(candidates[0].san);
+}
+
+function handleDrop(from, to) {
+  // During the opponent's turn, a drop plots a premove
+  if (state.turn !== state.playerColor || state.thinking) {
+    if (state._premoveTargets && state._premoveTargets.has(to)) setPremove(from, to);
+    else { state.selectedSquare = null; state._premoveTargets = null; renderBoard(); }
+    return;
+  }
+  if (!attemptMove(from, to)) {
+    // Dropped on an illegal square: cancel selection
+    state.selectedSquare = null;
+    state.legalTargets = new Set();
+    renderBoard();
+  }
+}
+
+// Attempt a move from->to. If it's a promotion (multiple candidate pieces),
+// show the picker popup instead of auto-promoting. Returns true if handled.
+function attemptMove(from, to) {
+  const candidates = state.verboseMoves.filter((m) => m.from === from && m.to === to && !m.pass);
+  if (!candidates.length) return false;
+  if (candidates.length > 1 || candidates[0].promotion) {
+    showPromotionPicker(candidates);
+    return true;
+  }
+  makePlayerMove(candidates[0].san);
+  return true;
+}
+
+const PROMOTION_ORDER = { q: 0, r: 1, b: 2, n: 3 };
+const PROMOTION_NAMES = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
+
+function showPromotionPicker(candidates) {
+  const sorted = [...candidates].sort((a, b) =>
+    (PROMOTION_ORDER[(a.promotion || 'q').toLowerCase()] ?? 9) -
+    (PROMOTION_ORDER[(b.promotion || 'q').toLowerCase()] ?? 9));
+  state._pendingPromotion = sorted;
+  const wrap = document.getElementById('promotion-options');
+  wrap.innerHTML = '';
+  for (const cand of sorted) {
+    const pType = (cand.promotion || 'q').toLowerCase();
+    const btn = document.createElement('button');
+    btn.className = 'promotion-btn';
+    btn.innerHTML = `
+      <img src="/pieces/${state.playerColor}${pType.toUpperCase()}.svg?v=1" alt="${PROMOTION_NAMES[pType] || pType}">
+      <span>${PROMOTION_NAMES[pType] || pType}</span>`;
+    btn.onclick = () => {
+      hidePromotionPicker();
+      makePlayerMove(cand.san);
+    };
+    wrap.appendChild(btn);
+  }
+  document.getElementById('promotion-overlay').style.display = 'flex';
+}
+
+function hidePromotionPicker() {
+  document.getElementById('promotion-overlay').style.display = 'none';
+  state._pendingPromotion = null;
+}
+
+window.app.cancelPromotion = () => {
+  hidePromotionPicker();
+  state.selectedSquare = null;
+  state.legalTargets = new Set();
+  renderBoard();
+};
+
+function pieceAt(squareId) {
+  const f = squareId.charCodeAt(0) - 97;
+  const r = 8 - parseInt(squareId[1], 10);
+  return state.board[r] ? state.board[r][f] : null;
+}
+
+function buildSan(from, to) {
+  const found = state.verboseMoves.find((m) => m.from === from && m.to === to);
+  return found ? found.san : null;
+}
+
+async function makePlayerMove(san) {
+  state.selectedSquare = null;
+  state.legalTargets = new Set();
+  // Optimistic render: show the move instantly, reconcile when server replies
+  const snapshot = optimisticApply(san);
+  try {
+    const st = await fetch(`${API}/game/${state.gameId}/move`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ san }),
+    }).then(async (r) => {
+      if (!r.ok) {
+        let msg = 'Illegal move';
+        try { const e = await r.json(); if (e && e.error) msg = e.error; } catch {}
+        throw new Error(msg);
+      }
+      return r.json();
+    });
+    applyGameState(st);
+    renderBoard();
+    renderMoves();
+    renderCaptured();
+    updateStatus();
+    if (st.status === 'over') { showGameOver(st); return; }
+    if (st.turn === st.botColor && st.botColor) await triggerBotMove();
+  } catch (err) {
+    if (snapshot) { state.board = snapshot.board; state.history = snapshot.history; }
+    notify(err.message, true);
+    renderBoard();
+    renderMoves();
+  }
+}
+
+function coordToPos(sq) { return { f: sq.charCodeAt(0) - 97, r: 8 - parseInt(sq[1], 10) }; }
+
+// Move the piece on the client board immediately (before server confirms).
+// Returns a snapshot for rollback on error, or null if not applicable.
+function optimisticApply(san) {
+  if (!san) return null;
+  const mv = (state.verboseMoves || []).find((m) => m.san === san && m.from && m.to);
+  if (!mv) return null;
+  const piece = pieceAt(mv.from);
+  if (!piece) return null;
+  const snapshot = { board: JSON.parse(JSON.stringify(state.board)), history: [...(state.history || [])] };
+  const fromPos = coordToPos(mv.from);
+  const toPos = coordToPos(mv.to);
+  if (mv.flags && mv.flags.includes('e')) {
+    state.board[fromPos.r][toPos.f] = null; // en passant captured pawn
+  }
+  state.board[toPos.r][toPos.f] = mv.promotion
+    ? { type: mv.promotion, color: piece.color, square: mv.to }
+    : { ...piece, square: mv.to };
+  state.board[fromPos.r][fromPos.f] = null;
+  if (san.includes('O-O-O')) {
+    const rank = fromPos.r;
+    state.board[rank][3] = state.board[rank][0];
+    state.board[rank][0] = null;
+  } else if (san.includes('O-O')) {
+    const rank = fromPos.r;
+    state.board[rank][5] = state.board[rank][7];
+    state.board[rank][7] = null;
+  }
+  state.history = [...(state.history || []), {
+    san, player: state.playerColor, from: mv.from, to: mv.to,
+    piece: mv.piece || piece.type, capture: !!mv.captured, capturedPiece: mv.captured || null,
+  }];
+  renderBoard();
+  renderMoves();
+  return snapshot;
+}
+
+function renderMoves() {
+  const list = document.getElementById('moves-list');
+  list.innerHTML = '';
+  const hist = state.history || [];
+  if (!hist.length) {
+    list.innerHTML = '<p style="color:var(--text-muted);font-size:13px;padding:6px 2px">No moves yet — White to play.</p>';
+    return;
+  }
+  const fmt = (entry) => entry
+    ? `${escapeHtml(entry.san)}${entry.pass ? ' (pass)' : ''}`
+    : '';
+  // One row per full move: "1. e4 e5" / "2. Nf3 Nc6" ...
+  for (let i = 0; i < hist.length; i += 2) {
+    const white = hist[i];
+    const black = hist[i + 1];
+    const row = document.createElement('div');
+    row.className = 'move-row';
+    const num = document.createElement('span');
+    num.className = 'move-num';
+    num.textContent = `${i / 2 + 1}.`;
+    const wCell = document.createElement('span');
+    wCell.className = 'move-w' + (i === hist.length - 1 ? ' current' : '');
+    wCell.innerHTML = fmt(white);
+    const bCell = document.createElement('span');
+    bCell.className = 'move-b' + (i + 1 === hist.length - 1 ? ' current' : '');
+    bCell.innerHTML = fmt(black);
+    row.appendChild(num);
+    row.appendChild(wCell);
+    row.appendChild(bCell);
+    list.appendChild(row);
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+function renderCaptured() {
+  // Chess.com style: captured pieces sit next to the capturing player's name.
+  // state.captures[color] = pieces OF that color that were captured.
+  const caps = state.captures || { w: [], b: [] };
+  const playerColor = state.playerColor || 'w';
+  const botColor = state.botColor || (playerColor === 'w' ? 'b' : 'w');
+  const byPlayer = caps[botColor] || [];   // bot's lost pieces -> your bar (bottom)
+  const byBot = caps[playerColor] || [];   // your lost pieces -> bot bar (top)
+
+  const fill = (id, list, pieceColor) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '';
+    for (const t of list) {
+      const img = document.createElement('img');
+      img.className = 'cap-img';
+      img.src = `/pieces/${pieceColor}${String(t).toUpperCase()}.svg?v=1`;
+      img.alt = t;
+      img.draggable = false;
+      img.title = t;
+      el.appendChild(img);
+    }
+  };
+  fill('cap-bottom', byPlayer, botColor);
+  fill('cap-top', byBot, playerColor);
+
+  // Material diff (+N next to whoever is ahead)
+  const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const sum = (list) => list.reduce((a, t) => a + (VALUES[t] || 0), 0);
+  const diff = sum(byPlayer) - sum(byBot);
+  const top = document.getElementById('mat-top');
+  const bottom = document.getElementById('mat-bottom');
+  if (top) top.textContent = diff < 0 ? `+${-diff}` : '';
+  if (bottom) bottom.textContent = diff > 0 ? `+${diff}` : '';
+}
+
+function renderVariantPanel() {
+  // Right panel = the opponent: bot name + what its quirk is.
+  const panel = document.getElementById('variant-indicator');
+  const title = document.getElementById('bot-panel-title');
+  if (!panel) return;
+  const vs = state.variantState;
+
+  if (state.botUI) {
+    if (title) title.textContent = state.botUI.name;
+    const parts = [];
+    if (state.botUI.description) {
+      parts.push(`<p style="margin-bottom:10px">${escapeHtml(state.botUI.description)}</p>`);
+    }
+    if (state.botUI.specialAbilities && state.botUI.specialAbilities.length) {
+      parts.push('<ul style="list-style:none;display:flex;flex-direction:column;gap:5px;">' +
+        state.botUI.specialAbilities.map((a) => `<li style="font-size:12.5px">▹ ${escapeHtml(a)}</li>`).join('') + '</ul>');
+    }
+    if (state.botUI.difficulty) {
+      parts.push(`<p style="font-size:12px;color:var(--text-muted);margin-top:10px">Difficulty: ${escapeHtml(state.botUI.difficulty)}</p>`);
+    }
+    if (vs && vs.message) {
+      parts.push(`<p style="font-size:13px;color:var(--accent);margin-top:10px">${escapeHtml(vs.message)}</p>`);
+    }
+    panel.innerHTML = parts.join('') || '<p style="color:var(--text-muted)">Good luck.</p>';
+    return;
+  }
+
+  // No bot (variant lab): show variant info instead.
+  if (title) title.textContent = vs ? vs.variant : 'Variant';
+  if (!vs) { panel.innerHTML = '<p style="color:var(--text-muted)">Standard chess rules.</p>'; return; }
+  let html = '';
+  if (vs.message) html += `<p style="font-size:13px;color:var(--accent)">${escapeHtml(vs.message)}</p>`;
+  if (vs.pawnRequired !== undefined) html += `<p style="font-size:13px">${vs.pawnRequired ? 'Pawn move required' : 'Any piece may move'}</p>`;
+  if (vs.movesLeft !== undefined) html += `<p style="font-size:13px">Moves left: ${vs.movesLeft}</p>`;
+  if (vs.kingCaptured) html += `<p style="color:var(--danger)">King captured!</p>`;
+  panel.innerHTML = html || '<p style="color:var(--text-muted)">Custom rules in effect.</p>';
+}
+
+function updateStatus() {
+  renderGame();
+}
+
+function resign() {
+  fetch(`${API}/game/${state.gameId}/resign`, { method: 'POST', headers: authHeaders() })
+    .then((r) => r.json())
+    .then((st) => { applyGameState(st); renderGame(); showGameOver(st); })
+    .catch((err) => notify(err.message, true));
+}
+
+function restart() {
+  fetch(`${API}/game/${state.gameId}/dispose`, { method: 'POST', headers: authHeaders() })
+    .then(() => initGame());
+}
+
+function showGameOver(st) {
+  document.getElementById('game-over-overlay').style.display = 'flex';
+  const title = document.getElementById('game-over-title');
+  const msg = document.getElementById('game-over-message');
+  const stats = document.getElementById('game-over-stats');
+  const result = st.result || state.result;
+  const reason = st.reason || state.reason;
+  title.textContent = result === 'win' ? 'You Win!' : result === 'loss' ? 'You Lose!' : 'Draw';
+  title.style.color = result === 'win' ? 'var(--success)' : result === 'loss' ? 'var(--danger)' : 'var(--warn)';
+  msg.textContent = reasonText(reason);
+
+  // Record the result for stats/achievements — once per game only
+  // (showGameOver can be re-triggered by re-renders).
+  if (state._recordedGameId !== state.gameId) {
+    state._recordedGameId = state.gameId;
+    recordGameResult(state.botId, state.variantId, result);
+  }
+
+  // Post-game signup nudge for guests
+  const nudge = document.getElementById('signup-nudge');
+  if (nudge) nudge.style.display = state.user ? 'none' : 'block';
+
+  let statsHtml = '';
+  if (state.botStats) {
+    statsHtml = `<div style="margin-bottom:10px"><strong>${escapeHtml(state.botUI ? state.botUI.name : 'Bot')} stats:</strong></div>`;
+    for (const [k, v] of Object.entries(state.botStats)) {
+      if (k === 'blunderEvents') continue;
+      statsHtml += `<div style="font-size:12px;color:var(--text-muted)">• ${k}: ${v}</div>`;
+    }
+  }
+  stats.innerHTML = statsHtml;
+}
+
+function reasonText(r) {
+  const map = {
+    checkmate: 'Checkmate.',
+    stalemate: 'Stalemate.',
+    'insufficient-material': 'Insufficient material.',
+    'threefold-repetition': 'Threefold repetition.',
+    resign: 'Resignation.',
+    'reverse-king-captured': 'King captured.',
+    'no-legal-moves': 'No legal moves.',
+  };
+  return map[r] || r || 'Game over.';
+}
+
+// ---- Public hooks for inline HTML ----
+window.initGame = initGame;
+window.gameUI = { resign, restart };
+window.makePlayerMove = makePlayerMove;
+
+// Start
+document.addEventListener('DOMContentLoaded', () => {
+  loadStats();
+  loadAuth();
+  loadBoardTheme();
+  applyBoardTheme(state.boardTheme);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    app.closeSettings();
+    app.closeAuth();
+    app.closeColorPicker();
+    app.closeOpponentPicker();
+    app.cancelPromotion();
+  });
+  router.go('home');
+});

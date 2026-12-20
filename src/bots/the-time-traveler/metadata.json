@@ -1,0 +1,19 @@
+{
+  "id": "the-time-traveler",
+  "name": "The Time Traveler",
+  "description": "Has a limited ability to undo its previous move (once per game), subject to variant rules. Can take back a blunder — but only once, and only if the resulting position is legal.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "clock",
+  "version": "1.0.0",
+  "tags": ["undo", "time-travel"],
+  "specialAbilities": [
+    "Can undo its previous move once per game",
+    "Subject to legality rules",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "undoLimit": { "type": "number", "min": 1, "max": 3, "default": 1, "label": "Undo limit per game" }
+  }
+}
+

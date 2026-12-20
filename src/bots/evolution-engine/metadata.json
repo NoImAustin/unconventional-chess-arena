@@ -1,0 +1,21 @@
+{
+  "id": "evolution-engine",
+  "name": "Evolution Engine",
+  "description": "Learns from previous games. Records which moves lead to wins or losses and gradually favors moves that have worked before. Persists its learning between games in its own folder.",
+  "difficulty": "variable",
+  "category": "experimental",
+  "icon": "brain",
+  "version": "1.0.0",
+  "tags": ["learning", "experimental", "adaptive", "featured"],
+  "specialAbilities": [
+    "Learns from previous games",
+    "Favors historically winning moves",
+    "Persists state between games",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "learningRate": { "type": "number", "min": 0, "max": 100, "default": 30, "label": "Learning rate" },
+    "exploration": { "type": "number", "min": 0, "max": 100, "default": 20, "label": "Exploration (try new moves)" }
+  }
+}
+

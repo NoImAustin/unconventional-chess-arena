@@ -1,0 +1,14 @@
+{
+  "id": "justice",
+  "name": "Justice",
+  "description": "Solid, fair, and unforgiving at 1800. Justice plays correct chess and waits for you to break the rules first.",
+  "difficulty": "advanced",
+  "category": "house",
+  "icon": "shield",
+  "elo": 1800,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Sound positional play", "Clinical conversion"],
+  "configSchema": {}
+}

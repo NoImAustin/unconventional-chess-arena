@@ -1,0 +1,19 @@
+{
+  "id": "copycat",
+  "name": "Copycat",
+  "description": "Attempts to imitate the strategic ideas behind the player's previous moves. If you push a pawn to the center, it may mirror with a central pawn. If you develop a knight, it develops a knight. Uncanny but not perfect.",
+  "difficulty": "easy",
+  "category": "standard-board",
+  "icon": "mirror",
+  "version": "1.0.0",
+  "tags": ["copycat", "imitate", "mirror"],
+  "specialAbilities": [
+    "Imitates player's previous move ideas",
+    "Mirrors piece types and directions",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "copyProbability": { "type": "number", "min": 0, "max": 100, "default": 60, "label": "Copy probability" }
+  }
+}
+

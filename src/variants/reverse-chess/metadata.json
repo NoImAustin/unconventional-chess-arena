@@ -1,0 +1,24 @@
+{
+  "id": "reverse-chess",
+  "name": "Reverse Chess",
+  "description": "The objective is to get your OWN king captured. Kings are capturable like any other piece. When a king is captured, the player whose king was taken wins. Standard movement otherwise; checkmate does not end the game.",
+  "difficulty": "medium",
+  "category": "variant",
+  "icon": "crown",
+  "version": "1.0.0",
+  "tags": ["reverse-chess", "antichess", "variant", "featured"],
+  "rulesSummary": [
+    "Win by getting your own king captured",
+    "Kings are capturable (no royal protection)",
+    "Checkmate does not end the game",
+    "Standard movement for all other pieces",
+    "Game ends when either king is captured"
+  ],
+  "specialAbilities": [
+    "Inverted win condition",
+    "Kings can be captured",
+    "Legal movement otherwise"
+  ],
+  "configSchema": {}
+}
+

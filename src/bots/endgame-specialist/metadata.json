@@ -1,0 +1,20 @@
+{
+  "id": "endgame-specialist",
+  "name": "Endgame Specialist",
+  "description": "Plays relatively poorly in the opening and middlegame, but becomes significantly stronger in endgames (few pieces on the board). Knows how to convert advantages when it matters most.",
+  "difficulty": "variable",
+  "category": "standard-board",
+  "icon": "trophy",
+  "version": "1.0.0",
+  "tags": ["endgame", "phase-based"],
+  "specialAbilities": [
+    "Weak in opening and middlegame",
+    "Strong in endgames (few pieces)",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "endgameThreshold": { "type": "number", "min": 1, "max": 12, "default": 6, "label": "Max pieces to count as endgame" },
+    "weaknessFactor": { "type": "number", "min": 0, "max": 100, "default": 60, "label": "Non-endgame weakness" }
+  }
+}
+

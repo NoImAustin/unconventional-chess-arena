@@ -1,0 +1,20 @@
+{
+  "id": "secret-objectives",
+  "name": "Secret Objectives",
+  "description": "Every game deals you a weird secret objective (capture every pawn, lose every pawn, promote, march your king to the back rank...). Your opponent has a hidden objective of their own — read their play to expose it. One pawn on each side is secretly a queen. First objective completed wins.",
+  "difficulty": "hard",
+  "category": "variant",
+  "icon": "secret",
+  "version": "1.0.0",
+  "tags": ["secret-objectives", "secret-queen", "hidden-goals", "variant"],
+  "rulesSummary": [
+    "You get a random objective each game (shown in your panel)",
+    "The bot has a different hidden objective — guess it from its play",
+    "Complete yours first to win; checkmate also wins",
+    "One pawn per side is secretly a queen (moves like a queen, looks like a pawn)",
+    "Try moving your pawns — the secret queen reveals itself in legal-move dots",
+    "No castling or en passant in this variant"
+  ],
+  "specialAbilities": ["Random objectives per game", "Hidden opponent objective", "Secret queen pawns"],
+  "configSchema": {}
+}

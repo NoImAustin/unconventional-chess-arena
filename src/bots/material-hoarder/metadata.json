@@ -1,0 +1,19 @@
+{
+  "id": "material-hoarder",
+  "name": "Material Hoarder",
+  "description": "Obsessed with capturing pieces. Prioritizes material gain over positional soundness, often making strategically questionable decisions just to add another piece to its collection. Can walk into traps if a capture is available.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "coin",
+  "version": "1.0.0",
+  "tags": ["capture", "material", "greedy"],
+  "specialAbilities": [
+    "Strongly prefers capturing over positioning",
+    "Can make strategically questionable moves for material",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "captureWeight": { "type": "number", "min": 0, "max": 100, "default": 85, "label": "Capture obsession" }
+  }
+}
+

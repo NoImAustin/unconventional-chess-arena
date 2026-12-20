@@ -1,0 +1,19 @@
+{
+  "id": "psychopath",
+  "name": "The Psychopath",
+  "description": "Changes strategic priorities throughout a game. Starts aggressive, may become defensive mid-game, then reckless again. Unpredictable shifts in personality.",
+  "difficulty": "medium",
+  "category": "experimental",
+  "icon": "mind",
+  "version": "1.0.0",
+  "tags": ["mood-shifts", "experimental"],
+  "specialAbilities": [
+    "Shifts strategic priorities mid-game",
+    "Unpredictable personality changes",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "shiftFrequency": { "type": "number", "min": 1, "max": 20, "default": 6, "label": "Moves between priority shifts" }
+  }
+}
+

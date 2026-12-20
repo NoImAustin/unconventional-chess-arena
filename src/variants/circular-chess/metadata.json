@@ -1,0 +1,20 @@
+{
+  "id": "circular-chess",
+  "name": "Circular Chess",
+  "description": "The board wraps around its edges. Pieces that move off one side reappear on the opposite side (toroidal board). Pawns march around the circle. Familiar movement, unfamiliar geometry.",
+  "difficulty": "medium",
+  "category": "variant",
+  "icon": "circle",
+  "version": "1.0.0",
+  "tags": ["circular-chess", "wrap-around", "toroidal", "variant"],
+  "rulesSummary": [
+    "Board wraps around both edges (toroidal)",
+    "Pieces exiting one edge reappear on the opposite side",
+    "Pawns move forward around the circle",
+    "Standard capture and checkmate rules",
+    "File and rank arithmetic wraps mod 8"
+  ],
+  "specialAbilities": ["Wrap-around board geometry"],
+  "configSchema": {}
+}
+

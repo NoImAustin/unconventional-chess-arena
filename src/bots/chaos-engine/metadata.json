@@ -1,0 +1,19 @@
+{
+  "id": "chaos-engine",
+  "name": "Chaos Engine",
+  "description": "Randomly selects from a weighted collection of strong and weak moves. Produces unpredictable but legal play. You never know if it will play a brilliant move or hand you a free piece.",
+  "difficulty": "random",
+  "category": "standard-board",
+  "icon": "dice",
+  "version": "1.0.0",
+  "tags": ["random", "chaos", "unpredictable", "featured"],
+  "specialAbilities": [
+    "Weighted random move selection",
+    "Unpredictable but legal",
+    "Mix of strong and weak moves"
+  ],
+  "configSchema": {
+    "chaosLevel": { "type": "number", "min": 0, "max": 100, "default": 50, "label": "Chaos level (higher = more random)" }
+  }
+}
+

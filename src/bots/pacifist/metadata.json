@@ -1,0 +1,19 @@
+{
+  "id": "pacifist",
+  "name": "Pacifist",
+  "description": "Cannot deliver checkmate until it has captured every opposing piece. Prioritizes capturing material above all, but must still obey legal chess rules. A passive giant that only finishes the job when the board is empty of enemy pieces.",
+  "difficulty": "medium",
+  "category": "stockfish-based",
+  "icon": "shield",
+  "version": "1.0.0",
+  "tags": ["pacifist", "capture", "featured", "unconventional"],
+  "specialAbilities": [
+    "Cannot checkmate until all opposing pieces are captured",
+    "Prioritizes capturing material",
+    "Obeys all legal chess rules"
+  ],
+  "configSchema": {
+    "aggression": { "type": "number", "min": 0, "max": 100, "default": 70, "label": "Capture aggression" }
+  }
+}
+

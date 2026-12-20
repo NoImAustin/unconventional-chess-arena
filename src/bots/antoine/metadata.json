@@ -1,0 +1,14 @@
+{
+  "id": "antoine",
+  "name": "Antoine",
+  "description": "A cold, precise technician rated 2300. Antoine grinds winning positions without drama and punishes every inaccuracy.",
+  "difficulty": "master",
+  "category": "house",
+  "icon": "trophy",
+  "elo": 2300,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Master-level calculation", "Relentless precision"],
+  "configSchema": {}
+}

@@ -1,0 +1,20 @@
+{
+  "id": "the-gambler",
+  "name": "The Gambler",
+  "description": "Prioritizes aggressive, risky positions. Will take dubious chances for attacking chances, accept gambits, and create chaos. High variance — brilliant or disastrous.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "dice",
+  "version": "1.0.0",
+  "tags": ["aggressive", "risk", "gambit"],
+  "specialAbilities": [
+    "Prefers aggressive, risky positions",
+    "Accepts gambits and sacrifices",
+    "High variance play",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "riskLevel": { "type": "number", "min": 0, "max": 100, "default": 70, "label": "Risk level" }
+  }
+}
+

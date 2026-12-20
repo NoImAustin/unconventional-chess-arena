@@ -1,0 +1,14 @@
+{
+  "id": "pip",
+  "name": "Pip",
+  "description": "Small, cheerful, and learning fast at 800. Pip is the perfect first opponent — very beatable, but don't underestimate a hungry pawn.",
+  "difficulty": "beginner",
+  "category": "house",
+  "icon": "pawn",
+  "elo": 800,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Beginner-friendly", "Surprising pawn pushes"],
+  "configSchema": {}
+}

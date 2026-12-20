@@ -1,0 +1,17 @@
+{
+  "id": "pawn-army",
+  "name": "Pawn Army",
+  "description": "Can only move pawns, including normal pawn promotion. A swarm of pawns that can promote into queens but cannot move any other piece.",
+  "difficulty": "easy",
+  "category": "restricted-pieces",
+  "icon": "pawn",
+  "version": "1.0.0",
+  "tags": ["pawns-only", "restricted", "promotion"],
+  "specialAbilities": [
+    "Can only move pawns",
+    "Normal pawn promotion applies",
+    "All other pieces frozen"
+  ],
+  "configSchema": {}
+}
+

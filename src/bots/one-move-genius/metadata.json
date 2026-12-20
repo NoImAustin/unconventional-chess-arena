@@ -1,0 +1,20 @@
+{
+  "id": "one-move-genius",
+  "name": "One-Move Genius",
+  "description": "Evaluates only the immediate consequences of each move — captures, checks, mates, and immediate tactics — without deeper calculation. Strong at tactics, blind to long-term strategy.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "flash",
+  "version": "1.0.0",
+  "tags": ["tactics", "shallow", "immediate"],
+  "specialAbilities": [
+    "Evaluates immediate move consequences only",
+    "Strong at one-move tactics",
+    "Blind to deep strategy",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "tacticBonus": { "type": "number", "min": 0, "max": 100, "default": 80, "label": "Tactic emphasis" }
+  }
+}
+

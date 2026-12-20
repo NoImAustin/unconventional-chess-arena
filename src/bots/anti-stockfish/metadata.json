@@ -1,0 +1,19 @@
+{
+  "id": "anti-stockfish",
+  "name": "Anti-Stockfish",
+  "description": "Seeks unconventional moves that traditional engines overlook. Avoids engine-preferred lines and looks for creative, offbeat moves that are still legal and sometimes surprisingly strong.",
+  "difficulty": "medium",
+  "category": "experimental",
+  "icon": "glitch",
+  "version": "1.0.0",
+  "tags": ["anti-engine", "creative", "experimental"],
+  "specialAbilities": [
+    "Avoids engine-preferred moves",
+    "Seeks overlooked unconventional moves",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "avoidBestMoveChance": { "type": "number", "min": 0, "max": 100, "default": 75, "label": "Avoid best move chance" }
+  }
+}
+

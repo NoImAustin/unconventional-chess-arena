@@ -1,0 +1,14 @@
+{
+  "id": "nova",
+  "name": "Nova",
+  "description": "An up-and-coming talent rated 1200 with big ideas and growing calculation. Dangerous on a good day.",
+  "difficulty": "intermediate",
+  "category": "house",
+  "icon": "mind",
+  "elo": 1200,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Creative attacking play", "Improving fast"],
+  "configSchema": {}
+}

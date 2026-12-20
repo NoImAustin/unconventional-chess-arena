@@ -1,0 +1,20 @@
+{
+  "id": "reverse-stockfish",
+  "name": "Reverse Stockfish",
+  "description": "Uses Stockfish's evaluation but deliberately seeks moves conventional engines consider poor. Has configurable levels of unconventional play — from slightly dubious to intentionally terrible (but always legal).",
+  "difficulty": "variable",
+  "category": "stockfish-based",
+  "icon": "mirror",
+  "version": "1.0.0",
+  "tags": ["stockfish", "reverse", "anti-engine"],
+  "specialAbilities": [
+    "Deliberately plays weak moves",
+    "Configurable unconventionality level",
+    "Always legal"
+  ],
+  "configSchema": {
+    "unconventionality": { "type": "number", "min": 0, "max": 100, "default": 70, "label": "Unconventionality level" },
+    "stockfishDepth": { "type": "number", "min": 1, "max": 20, "default": 12, "label": "Stockfish depth" }
+  }
+}
+

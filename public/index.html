@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Play chess against unconventional bots and weird variants — Blunderfish, Knightmare, Secret Objectives and more.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
+  <title>Unconventional Chess Arena</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Navigation -->
+    <nav class="nav">
+      <div class="nav-brand" onclick="router.go('home')">UNCONVENTIONAL<span class="brand-accent"> CHESS</span>ARENA</div>
+      <div class="nav-links">
+        <a data-nav="home" class="nav-link" onclick="router.go('home')">Home</a>
+        <a data-nav="arena" class="nav-link" onclick="router.go('arena')">Bot Arena</a>
+        <a data-nav="variants" class="nav-link" onclick="router.go('variants')">Variant Lab</a>
+        <a data-nav="achievements" class="nav-link" onclick="router.go('achievements')">Achievements</a>
+      </div>
+      <div class="nav-actions">
+        <button class="btn btn-outline" id="auth-btn" onclick="app.openAuth()">Sign up</button>
+        <button class="btn btn-outline settings-btn" onclick="app.openSettings()" aria-label="Settings" title="Settings">⚙</button>
+        <button class="btn btn-primary" onclick="router.go('arena')">Play</button>
+      </div>
+    </nav>
+
+    <!-- Pages -->
+    <main class="page-container">
+
+      <!-- Home -->
+      <section id="page-home" class="page">
+        <div class="home-hero">
+          <h1>Play chess against<br><span class="gradient-text">unconventional bots</span></h1>
+          <p class="home-sub">A growing arena of strange, rule-bending opponents and unusual chess variants. Every bot is independently removable — drop a folder and it vanishes.</p>
+          <div class="home-cta">
+            <button class="btn btn-large btn-primary" onclick="router.go('arena')">Enter the Arena</button>
+            <button class="btn btn-large" onclick="router.go('variants')">Variant Lab</button>
+          </div>
+          <div class="home-stats" id="home-stats"></div>
+        </div>
+
+        <div class="home-section">
+          <h2 class="section-title">Featured Bots</h2>
+          <div class="card-grid" id="home-featured-bots"></div>
+        </div>
+
+        <div class="home-section">
+          <h2 class="section-title">Featured Variants</h2>
+          <div class="card-grid" id="home-featured-variants"></div>
+        </div>
+
+        <div class="home-section">
+          <h2 class="section-title">Recently Added</h2>
+          <div class="card-grid" id="home-recent-bots"></div>
+        </div>
+
+        <div class="home-section home-about">
+          <h2 class="section-title">About the Arena</h2>
+          <p>Unconventional Chess Arena is a platform for playing chess against bots that break the rules in their own way. Blunderfish blunders on purpose. Pacifist won't checkmate until it captures everything. Knightmare moves only knights. Pawn Alternator forces a pawn move every other turn.</p>
+          <p>Each bot lives in its own folder (<code>src/bots/<name>/</code>) with its own metadata, config, and logic. Delete a folder and the bot is gone — nothing else breaks. That's the architecture.</p>
+        </div>
+      </section>
+
+      <!-- Bot Arena -->
+      <section id="page-arena" class="page">
+        <div class="arena-header">
+          <h2>Bot Arena</h2>
+          <p class="arena-sub">Choose your opponent. Every bot is independently removable.</p>
+        </div>
+
+        <div class="arena-controls">
+          <div class="control-group">
+            <label class="control-label">Category</label>
+            <select id="arena-filter-category" class="control-select">
+              <option value="all">All Categories</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label class="control-label">Difficulty</label>
+            <select id="arena-filter-difficulty" class="control-select">
+              <option value="all">All Difficulties</option>
+            </select>
+          </div>
+          <div class="control-group control-search">
+            <label class="control-label">Search</label>
+            <input type="text" id="arena-search" class="control-input" placeholder="Search bots...">
+          </div>
+          <div class="control-group">
+            <label class="control-label">Sort</label>
+            <select id="arena-sort" class="control-select">
+              <option value="name">Name</option>
+              <option value="difficulty">Difficulty</option>
+              <option value="category">Category</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="arena-grid" id="arena-grid">
+          <!-- bot cards injected here -->
+        </div>
+        <p id="arena-empty" class="empty-msg" style="display:none">No bots match your filters.</p>
+      </section>
+
+      <!-- Variant Lab -->
+      <section id="page-variants" class="page">
+        <div class="arena-header">
+          <h2>Variant Lab</h2>
+          <p class="arena-sub">Experiment with unusual chess rules.</p>
+        </div>
+        <div class="card-grid" id="variants-grid"></div>
+      </section>
+
+      <!-- Achievements & Leaderboard -->
+      <section id="page-achievements" class="page">
+        <div class="arena-header">
+          <h2>Achievements &amp; Leaderboard</h2>
+          <p class="arena-sub">Track your wins, unlock achievements, and see how you rank.</p>
+        </div>
+
+        <div class="arena-controls" style="margin-bottom: 24px;">
+          <div class="control-group" style="min-width: 200px;">
+            <label class="control-label">View</label>
+            <select id="ach-view" class="control-select">
+              <option value="stats">My Stats</option>
+              <option value="leaderboard">Leaderboard</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="ach-stats-view">
+          <div class="card-grid" id="ach-stats-grid"></div>
+          <h2 class="section-title">Achievements</h2>
+          <div class="achievement-grid" id="achievements-grid"></div>
+        </div>
+
+        <div id="ach-leaderboard-view" style="display:none;">
+          <div class="leaderboard-card card" style="grid-column: 1 / -1;">
+            <h3>🏆 Leaderboard — Most Bots Beaten</h3>
+            <div class="leaderboard-list" id="leaderboard-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bot Detail -->
+      <section id="page-bot-detail" class="page" style="display:none">
+        <button class="btn back-btn" onclick="router.go('arena')">← Back to Arena</button>
+        <div class="bot-detail" id="bot-detail-content"></div>
+      </section>
+
+      <!-- Game -->
+      <section id="page-game" class="page game-page" style="display:none">
+        <div class="game-header">
+          <div class="game-status" id="game-status">Your turn</div>
+          <div class="game-actions">
+            <button class="btn btn-outline" onclick="gameUI.resign()">Resign</button>
+            <button class="btn" onclick="router.go('arena')">Leave</button>
+          </div>
+        </div>
+
+        <div class="game-body">
+          <!-- Left: move history -->
+          <div class="game-sidebar" id="game-sidebar">
+            <div class="moves-panel">
+              <h3>Move History</h3>
+              <div class="moves-list" id="moves-list"></div>
+            </div>
+          </div>
+
+          <!-- Center: opponent bar, board, player bar (chess.com style) -->
+          <div class="game-board-wrap">
+            <div class="player-bar" id="bar-top">
+              <span class="player-avatar" id="avatar-top">🤖</span>
+              <span class="player-name" id="name-top">Opponent</span>
+              <span class="captured-inline" id="cap-top"></span>
+              <span class="material-diff" id="mat-top"></span>
+            </div>
+            <div class="variant-badge" id="game-variant-badge">Standard</div>
+            <div id="chessboard"></div>
+            <div class="board-hint" id="board-hint"></div>
+            <div class="player-bar" id="bar-bottom">
+              <span class="player-avatar" id="avatar-bottom">👤</span>
+              <span class="player-name" id="name-bottom">You</span>
+              <span class="captured-inline" id="cap-bottom"></span>
+              <span class="material-diff" id="mat-bottom"></span>
+            </div>
+          </div>
+
+          <!-- Right: opponent / bot info -->
+          <div class="game-sidebar" id="game-sidebar-right">
+            <div class="variant-panel" id="variant-panel">
+              <h3 id="bot-panel-title">Opponent</h3>
+              <div class="variant-indicator" id="variant-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="game-notification" id="game-notification"></div>
+
+        <div class="game-over-overlay" id="game-over-overlay" style="display:none">
+          <div class="game-over-card">
+            <h2 id="game-over-title">Game Over</h2>
+            <p id="game-over-message"></p>
+            <div class="game-over-stats" id="game-over-stats"></div>
+            <div class="signup-nudge" id="signup-nudge" style="display:none">
+              <p><strong>Save this run?</strong> Sign up free to save your stats &amp; achievements and join the leaderboard.</p>
+              <div class="signup-nudge-btns">
+                <button class="btn btn-primary" onclick="app.openAuth('signup')">Sign up free</button>
+                <button class="btn btn-outline" onclick="app.dismissSignupNudge()">Maybe later</button>
+              </div>
+            </div>
+            <div class="game-over-actions">
+              <button class="btn btn-primary" onclick="gameUI.restart()">Play Again</button>
+              <button class="btn btn-outline" onclick="router.go('arena')">Arena</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+    <footer class="site-footer">
+      <span>UNCONVENTIONAL <span class="brand-accent">CHESS</span> ARENA — beta</span>
+      <span class="footer-hint">26 casual bots · 6 house bots · 6 variants · ⚙ top-right for themes, help &amp; feedback</span>
+    </footer>
+  </div>
+
+  <!-- Colour picker (shown before every game) -->
+  <div class="settings-overlay" id="color-overlay" style="display:none" onclick="if(event.target===this)app.closeColorPicker()">
+    <div class="settings-card color-card" role="dialog" aria-label="Choose your colour">
+      <div class="settings-header">
+        <h3>Choose your colour</h3>
+        <button class="btn btn-outline settings-close" onclick="app.closeColorPicker()" aria-label="Close">✕</button>
+      </div>
+      <p class="settings-note" style="margin-top:0">Play as White, Black, or let fate decide.</p>
+      <div class="color-options">
+        <button class="color-option" onclick="app.selectColor('w')">
+          <img src="/pieces/wK.svg?v=1" alt="White king"><span>White</span>
+        </button>
+        <button class="color-option" onclick="app.selectColor('random')">
+          <span class="color-random-icon" aria-hidden="true"><img class="rk-left" src="/pieces/wK.svg?v=1" alt=""><img class="rk-right" src="/pieces/bK.svg?v=1" alt=""></span><span>Random</span>
+        </button>
+        <button class="color-option" onclick="app.selectColor('b')">
+          <img src="/pieces/bK.svg?v=1" alt="Black king"><span>Black</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth modal (sign up / log in) -->
+  <div class="settings-overlay" id="auth-overlay" style="display:none" onclick="if(event.target===this)app.closeAuth()">
+    <div class="settings-card auth-card" role="dialog" aria-label="Account">
+      <div class="settings-header">
+        <h3 id="auth-title">Create your account</h3>
+        <button class="btn btn-outline settings-close" onclick="app.closeAuth()" aria-label="Close">✕</button>
+      </div>
+      <ul class="auth-benefits">
+        <li>💾 Stats &amp; achievements saved — across devices</li>
+        <li>🏆 Join the leaderboard (most bots beaten)</li>
+        <li>🎨 Board theme &amp; progress always with you</li>
+      </ul>
+      <form id="auth-form" onsubmit="app.submitAuth(event)">
+        <div id="auth-name-row">
+          <input type="text" id="auth-name" class="control-input feedback-input" placeholder="Display name" maxlength="30" autocomplete="nickname">
+        </div>
+        <input type="email" id="auth-email" class="control-input feedback-input" placeholder="Email" required autocomplete="email">
+        <input type="password" id="auth-password" class="control-input feedback-input" placeholder="Password (6+ characters)" required minlength="6" autocomplete="current-password">
+        <button type="submit" class="btn btn-primary feedback-submit" id="auth-submit-btn">Create account</button>
+        <p id="auth-status" class="feedback-status"></p>
+      </form>
+      <p class="auth-toggle-line" id="auth-toggle-line"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-toggle-link" onclick="app.setAuthMode(state._authMode === 'signup' ? 'login' : 'signup'); return false;">Log in</a></p>
+      <div id="auth-account-view" style="display:none">
+        <div id="account-info" class="auth-benefits"></div>
+        <div class="config-row">
+          <label>Display name</label>
+          <input type="text" id="account-new-name" maxlength="30">
+          <button type="button" onclick="app.changeName()">Save</button>
+        </div>
+        <div class="config-row">
+          <label>Current password</label>
+          <input type="password" id="account-current-password" placeholder="Your current password">
+        </div>
+        <div class="config-row">
+          <label>New password</label>
+          <input type="password" id="account-new-password" placeholder="6+ characters">
+          <button type="button" onclick="app.changePassword()">Change</button>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline" onclick="app.logout()">Log out</button>
+          <button type="button" class="btn btn-outline" id="account-delete-btn" onclick="app.deleteAccount(this)" style="color:var(--danger)">Delete account</button>
+        </div>
+        <p id="account-status" class="feedback-status"></p>
+      </div>
+      <p class="settings-note">Playing as a guest always works — signing up only saves your progress. Your current local stats merge into your new account.</p>
+    </div>
+  </div>
+
+  <!-- Opponent picker (shown when starting a variant game) -->
+  <div class="settings-overlay" id="opponent-overlay" style="display:none" onclick="if(event.target===this)app.closeOpponentPicker()">
+    <div class="settings-card opponent-card" role="dialog" aria-label="Choose your opponent">
+      <div class="settings-header">
+        <h3>Choose your opponent</h3>
+        <button class="btn btn-outline settings-close" onclick="app.closeOpponentPicker()" aria-label="Close">✕</button>
+      </div>
+      <p class="settings-note" style="margin-top:0">Who do you want to face in this variant? Difficulty is shown on each bot.</p>
+      <input type="text" id="opponent-search" class="control-input opponent-search" placeholder="Search bots…">
+      <div class="opponent-list" id="opponent-list"></div>
+    </div>
+  </div>
+
+  <!-- Promotion picker -->
+  <div class="promotion-overlay" id="promotion-overlay" style="display:none" onclick="if(event.target===this)app.cancelPromotion()">
+    <div class="promotion-card" role="dialog" aria-label="Choose promotion piece">
+      <h4>Promote pawn to:</h4>
+      <div class="promotion-options" id="promotion-options"></div>
+      <button class="btn btn-outline promotion-cancel" onclick="app.cancelPromotion()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="settings-overlay" id="settings-overlay" style="display:none" onclick="if(event.target===this)app.closeSettings()">
+    <div class="settings-card" role="dialog" aria-label="Settings">
+      <div class="settings-header">
+        <h3>Settings</h3>
+        <button class="btn btn-outline settings-close" onclick="app.closeSettings()" aria-label="Close">✕</button>
+      </div>
+      <h4 class="settings-sub">Board theme</h4>
+      <div class="theme-grid" id="theme-grid"></div>
+      <p class="settings-note">Applies instantly and saves on this device.</p>
+
+      <!-- Help & Feedback ALWAYS goes last (bottom of settings).
+           Any future settings sections must be added ABOVE this block,
+           unless explicitly stated otherwise. -->
+      <div class="settings-help">
+        <h4 class="settings-sub">Help &amp; Feedback</h4>
+        <details class="help-item">
+          <summary>How do I move pieces?</summary>
+          <p>Click a piece to select it (green dots show legal moves), then click a highlighted square — or drag the piece. Dragging is smooth/eased. Illegal moves are never accepted.</p>
+        </details>
+        <details class="help-item">
+          <summary>What happens when a pawn promotes?</summary>
+          <p>A popup lets you choose Queen, Rook, Bishop, or Knight. Nothing is auto-promoted — you pick.</p>
+        </details>
+        <details class="help-item">
+          <summary>What is Secret Objectives?</summary>
+          <p>Each game deals you a weird objective (shown at the top of the board) and the bot a hidden one. One pawn per side is secretly a queen — select your pawns to spot the extra moves. Complete your objective first to win.</p>
+        </details>
+        <details class="help-item">
+          <summary>Do my stats save?</summary>
+          <p>Yes — games, wins and achievements are saved on this device and shown on the Achievements page.</p>
+        </details>
+        <form id="feedback-form" onsubmit="app.submitFeedback(event)">
+          <div class="feedback-stars" id="feedback-stars" role="radiogroup" aria-label="Rating">
+            <button type="button" data-star="1" onclick="app.setRating(1)">★</button>
+            <button type="button" data-star="2" onclick="app.setRating(2)">★</button>
+            <button type="button" data-star="3" onclick="app.setRating(3)">★</button>
+            <button type="button" data-star="4" onclick="app.setRating(4)">★</button>
+            <button type="button" data-star="5" onclick="app.setRating(5)">★</button>
+          </div>
+          <input type="text" id="feedback-name" class="control-input feedback-input" placeholder="Your name (optional)" maxlength="80">
+          <textarea id="feedback-message" class="control-input feedback-input feedback-textarea" placeholder="Tell us what's good, what's broken, or what you'd love added…" required maxlength="2000" rows="4"></textarea>
+          <button type="submit" class="btn btn-primary feedback-submit">Send feedback</button>
+          <p id="feedback-status" class="feedback-status"></p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="chessboard.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

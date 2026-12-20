@@ -1,0 +1,24 @@
+{
+  "id": "pawn-alternator",
+  "name": "Pawn Alternator",
+  "description": "Players must move a pawn every other turn. On the remaining turns, any legal piece may move. If a pawn move is required but none are available, the player must waste their turn. The alternating requirement is tracked separately for each player and applies to the AI too.",
+  "difficulty": "medium",
+  "category": "variant",
+  "icon": "pawn",
+  "version": "1.0.0",
+  "tags": ["pawn-alternator", "featured", "variant", "standard-board"],
+  "rulesSummary": [
+    "Move a pawn every other turn (alternates per player)",
+    "Non-pawn turns: any legal piece may move",
+    "If a pawn move is required but none exist, pass your turn",
+    "Same rules apply to the AI",
+    "Check, checkmate, stalemate handled normally"
+  ],
+  "specialAbilities": [
+    "Alternating pawn-move requirement per player",
+    "Forced pass when no pawn move available",
+    "Applies to both human and AI"
+  ],
+  "configSchema": {}
+}
+

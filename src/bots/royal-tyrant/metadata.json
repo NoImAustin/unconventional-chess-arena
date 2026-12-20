@@ -1,0 +1,19 @@
+{
+  "id": "royal-tyrant",
+  "name": "Royal Tyrant",
+  "description": "Prioritizes capturing the opponent's queen above all else. Will go to great lengths to hunt down and remove the enemy queen, sometimes neglecting its own safety.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "queen",
+  "version": "1.0.0",
+  "tags": ["queen-hunt", "targeted"],
+  "specialAbilities": [
+    "Prioritizes capturing the enemy queen",
+    "Will neglect own safety to hunt queen",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "queenHuntWeight": { "type": "number", "min": 0, "max": 100, "default": 90, "label": "Queen hunt priority" }
+  }
+}
+

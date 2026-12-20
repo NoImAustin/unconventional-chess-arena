@@ -1,0 +1,22 @@
+{
+  "id": "blunderfish",
+  "name": "Blunderfish",
+  "description": "A Stockfish-powered engine that occasionally blunders. Every move has an independent chance of being a deliberate, legal mistake far worse than the engine's preferred line. Blunder severity varies from minor inaccuracy to hanging a queen.",
+  "difficulty": "hard",
+  "category": "stockfish-based",
+  "icon": "fish",
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["stockfish", "featured", "blunder", "unpredictable"],
+  "specialAbilities": [
+    "Stockfish-level calculation",
+    "Configurable blunder probability (default 5%)",
+    "Variable blunder severity",
+    "Blunder statistics tracked per game"
+  ],
+  "configSchema": {
+    "blunderProbability": { "type": "number", "min": 0, "max": 100, "default": 5, "label": "Blunder probability (%)" },
+    "stockfishDepth": { "type": "number", "min": 1, "max": 20, "default": 12, "label": "Stockfish search depth" }
+  }
+}
+

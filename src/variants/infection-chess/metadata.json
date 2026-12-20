@@ -1,0 +1,19 @@
+{
+  "id": "infection-chess",
+  "name": "Infection Chess",
+  "description": "Capturing a piece converts it to the capturing player's side. The captured piece changes color and joins the capturer's army at the square the capturer moved from. Material can swing wildly.",
+  "difficulty": "medium",
+  "category": "variant",
+  "icon": "virus",
+  "version": "1.0.0",
+  "tags": ["infection-chess", "conversion", "variant"],
+  "rulesSummary": [
+    "Capture converts the piece to your side",
+    "Converted piece appears at the square you moved from",
+    "Kings cannot be infected (royal)",
+    "Standard checkmate rules apply"
+  ],
+  "specialAbilities": ["Capture converts pieces"],
+  "configSchema": {}
+}
+

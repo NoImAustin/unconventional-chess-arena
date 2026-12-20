@@ -1,0 +1,18 @@
+{
+  "id": "the-conspiracy",
+  "name": "The Conspiracy",
+  "description": "Has a secret win condition in addition to normal chess. It may win by checkmate OR by achieving its hidden objective (e.g., capturing your queen, or getting its king to a specific square). You won't know until it triggers.",
+  "difficulty": "hard",
+  "category": "experimental",
+  "icon": "secret",
+  "version": "1.0.0",
+  "tags": ["secret-win", "experimental"],
+  "specialAbilities": [
+    "Secret secondary win condition",
+    "Condition hidden from player",
+    "Can win by checkmate or conspiracy objective",
+    "Legal moves only"
+  ],
+  "configSchema": {}
+}
+

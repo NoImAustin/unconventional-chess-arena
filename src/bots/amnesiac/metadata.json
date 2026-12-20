@@ -1,0 +1,19 @@
+{
+  "id": "amnesiac",
+  "name": "Amnesiac",
+  "description": "Has limited memory of previous positions. Only considers the last few moves when deciding, so it can repeat mistakes and forget tactical patterns it just saw.",
+  "difficulty": "easy",
+  "category": "standard-board",
+  "icon": "head",
+  "version": "1.0.0",
+  "tags": ["memory", "limited"],
+  "specialAbilities": [
+    "Limited memory of recent positions",
+    "Can repeat mistakes",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "memoryDepth": { "type": "number", "min": 1, "max": 10, "default": 3, "label": "Moves remembered" }
+  }
+}
+

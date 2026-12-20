@@ -1,0 +1,18 @@
+{
+  "id": "impossible-bot",
+  "name": "Impossible Bot",
+  "description": "Has a randomly selected hidden rule that changes how it plays. You won't know the rule until you observe its behavior. Possible hidden rules include: only move knights, must capture when able, never castle, king moves like a knight, etc.",
+  "difficulty": "random",
+  "category": "experimental",
+  "icon": "question",
+  "version": "1.0.0",
+  "tags": ["hidden-rule", "experimental", "mystery"],
+  "specialAbilities": [
+    "Random hidden rule selected per game",
+    "Rule not disclosed to the player",
+    "Behavior changes based on hidden rule",
+    "Legal moves only"
+  ],
+  "configSchema": {}
+}
+

@@ -1,0 +1,22 @@
+{
+  "id": "final-boss",
+  "name": "Final Boss",
+  "description": "Combines several unconventional behaviors: blunders, sacrifices, aggression, and hidden unpredictability. The ultimate unconventional opponent. Configurable which behaviors are active.",
+  "difficulty": "hard",
+  "category": "experimental",
+  "icon": "boss",
+  "version": "1.0.0",
+  "tags": ["combo", "experimental", "featured"],
+  "specialAbilities": [
+    "Combines multiple bot behaviors",
+    "Blunders + sacrifices + aggression",
+    "Configurable behavior mix",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "blunderChance": { "type": "number", "min": 0, "max": 100, "default": 10, "label": "Blunder chance" },
+    "sacrificeChance": { "type": "number", "min": 0, "max": 100, "default": 30, "label": "Sacrifice chance" },
+    "aggression": { "type": "number", "min": 0, "max": 100, "default": 80, "label": "Aggression" }
+  }
+}
+

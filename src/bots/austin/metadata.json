@@ -1,0 +1,14 @@
+{
+  "id": "austin",
+  "name": "Austin",
+  "description": "A friendly club-level fighter rated 1500. Austin plays sharp, human chess — strong tactics, occasional oversights. The site's namesake and gatekeeper.",
+  "difficulty": "club",
+  "category": "house",
+  "icon": "flash",
+  "elo": 1500,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Sharp tactical play", "Human-style mistakes"],
+  "configSchema": {}
+}

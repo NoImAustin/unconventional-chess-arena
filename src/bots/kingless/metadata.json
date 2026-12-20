@@ -1,0 +1,19 @@
+{
+  "id": "kingless",
+  "name": "Kingless",
+  "description": "Prioritizes attacking the opponent rather than protecting its own king. Will leave its king exposed to launch attacks. Still obeys all legal chess restrictions (cannot make an illegal move that leaves its own king in check).",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "crown",
+  "version": "1.0.0",
+  "tags": ["attack", "king-safety", "reckless"],
+  "specialAbilities": [
+    "Attacks opponent aggressively",
+    "Neglects its own king safety",
+    "Still obeys all legal chess rules"
+  ],
+  "configSchema": {
+    "ownKingSafetyWeight": { "type": "number", "min": 0, "max": 100, "default": 10, "label": "Own king safety (low = reckless)" }
+  }
+}
+

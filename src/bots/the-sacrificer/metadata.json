@@ -1,0 +1,19 @@
+{
+  "id": "the-sacrificer",
+  "name": "The Sacrificer",
+  "description": "Actively looks for opportunities to sacrifice material. Prioritizes aggressive tactical complications over sound positional play. Will give up a piece (or more) to open lines, expose the enemy king, or create mating threats.",
+  "difficulty": "medium",
+  "category": "standard-board",
+  "icon": "gift",
+  "version": "1.0.0",
+  "tags": ["sacrifice", "tactics", "aggressive"],
+  "specialAbilities": [
+    "Seeks tactical sacrifices",
+    "Prioritizes complications over material",
+    "Legal moves only"
+  ],
+  "configSchema": {
+    "sacrificeWillingness": { "type": "number", "min": 0, "max": 100, "default": 60, "label": "Sacrifice willingness" }
+  }
+}
+
