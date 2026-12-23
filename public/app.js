@@ -1611,6 +1611,40 @@ window.initGame = initGame;
 window.gameUI = { resign, restart };
 window.makePlayerMove = makePlayerMove;
 
+// ---- Magnetic CTA ("Enter the Arena") ----
+// As the cursor approaches, the button is pulled a fraction of the way
+// toward it (tethered feel); on leave it springs back. Distance-based
+// falloff, so the pull strengthens smoothly as you get closer.
+// Disabled on touch devices and for reduced-motion users.
+function armMagneticButton() {
+  const btn = document.getElementById('enter-arena-btn');
+  if (!btn) return;
+  if (window.matchMedia && (window.matchMedia('(hover: none)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  const RADIUS = 140;   // px from the button edge where the pull starts
+  const STRENGTH = 0.35; // fraction of the offset the button follows
+  const reset = () => {
+    btn.classList.remove('is-hover');
+    btn.style.setProperty('--mx', '0px');
+    btn.style.setProperty('--my', '0px');
+  };
+  const onMove = (e) => {
+    const r = btn.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const dx = e.clientX - cx, dy = e.clientY - cy;
+    // Distance from cursor to the nearest point on the (unmoved) button
+    const nx = Math.max(r.left, Math.min(e.clientX, r.right));
+    const ny = Math.max(r.top, Math.min(e.clientY, r.bottom));
+    const edgeDist = Math.hypot(e.clientX - nx, e.clientY - ny);
+    if (edgeDist > RADIUS) { reset(); return; }
+    const pull = 1 - edgeDist / RADIUS; // 0 far away -> 1 touching
+    btn.classList.add('is-hover');
+    btn.style.setProperty('--mx', (dx * STRENGTH * (0.35 + 0.65 * pull)).toFixed(1) + 'px');
+    btn.style.setProperty('--my', (dy * STRENGTH * (0.35 + 0.65 * pull)).toFixed(1) + 'px');
+  };
+  window.addEventListener('pointermove', onMove, { passive: true });
+  btn.addEventListener('pointerleave', reset);
+}
+
 // ---- Site theme (light/dark) ----
 // The initial theme is applied by the inline head script before first paint;
 // this loader only backfills when that script could not run.
@@ -1637,6 +1671,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadBoardTheme();
   applyBoardTheme(state.boardTheme);
   armHoldButtons();
+  armMagneticButton();
   const delPw = document.getElementById('delete-password');
   if (delPw) delPw.addEventListener('input', updateDeleteHoldState);
   document.addEventListener('keydown', (e) => {
