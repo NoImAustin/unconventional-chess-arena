@@ -1613,36 +1613,53 @@ window.makePlayerMove = makePlayerMove;
 
 // ---- Magnetic CTA ("Enter the Arena") ----
 // As the cursor approaches, the button is pulled a fraction of the way
-// toward it (tethered feel); on leave it springs back. Distance-based
-// falloff, so the pull strengthens smoothly as you get closer.
-// Disabled on touch devices and for reduced-motion users.
+// toward it, but with a heavy smoothed follow: every animation frame it
+// only closes a small share of the remaining distance, so it trails
+// behind the cursor like it's glued down and struggling to reach it.
+// On leave it slowly creeps back to its spot. Disabled on touch devices
+// and for reduced-motion users.
 function armMagneticButton() {
   const btn = document.getElementById('enter-arena-btn');
   if (!btn) return;
   if (window.matchMedia && (window.matchMedia('(hover: none)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-  const RADIUS = 140;   // px from the button edge where the pull starts
-  const STRENGTH = 0.35; // fraction of the offset the button follows
-  const reset = () => {
-    btn.classList.remove('is-hover');
-    btn.style.setProperty('--mx', '0px');
-    btn.style.setProperty('--my', '0px');
+  const RADIUS = 150;    // px from the button edge where the pull starts
+  const STRENGTH = 0.22; // fraction of the offset it strains toward (weak = glued)
+  const APPROACH = 0.035; // per-frame share of remaining distance while chasing
+  const RETURN = 0.03;    // per-frame share while creeping back home
+  let tx = 0, ty = 0;     // target offset
+  let cx = 0, cy = 0;     // current (rendered) offset
+  let raf = null;
+  const loop = () => {
+    const k = (tx === 0 && ty === 0) ? RETURN : APPROACH;
+    cx += (tx - cx) * k;
+    cy += (ty - cy) * k;
+    if (Math.abs(tx - cx) < 0.05 && Math.abs(ty - cy) < 0.05 && tx === 0 && ty === 0) {
+      cx = 0; cy = 0;
+      btn.style.transform = '';
+      btn.classList.remove('is-hover');
+      raf = null;
+      return;
+    }
+    btn.style.transform = `translate(${cx.toFixed(2)}px, ${cy.toFixed(2)}px)`;
+    raf = requestAnimationFrame(loop);
   };
+  const kick = () => { if (raf === null) raf = requestAnimationFrame(loop); };
   const onMove = (e) => {
     const r = btn.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = e.clientX - cx, dy = e.clientY - cy;
-    // Distance from cursor to the nearest point on the (unmoved) button
-    const nx = Math.max(r.left, Math.min(e.clientX, r.right));
-    const ny = Math.max(r.top, Math.min(e.clientY, r.bottom));
+    const bx = r.left + cx, by = r.top + cy; // home position (unmoved)
+    const dx = e.clientX - (bx + r.width / 2), dy = e.clientY - (by + r.height / 2);
+    const nx = Math.max(bx, Math.min(e.clientX, bx + r.width));
+    const ny = Math.max(by, Math.min(e.clientY, by + r.height));
     const edgeDist = Math.hypot(e.clientX - nx, e.clientY - ny);
-    if (edgeDist > RADIUS) { reset(); return; }
+    if (edgeDist > RADIUS) { tx = 0; ty = 0; kick(); return; }
     const pull = 1 - edgeDist / RADIUS; // 0 far away -> 1 touching
+    tx = dx * STRENGTH * (0.35 + 0.65 * pull);
+    ty = dy * STRENGTH * (0.35 + 0.65 * pull);
     btn.classList.add('is-hover');
-    btn.style.setProperty('--mx', (dx * STRENGTH * (0.35 + 0.65 * pull)).toFixed(1) + 'px');
-    btn.style.setProperty('--my', (dy * STRENGTH * (0.35 + 0.65 * pull)).toFixed(1) + 'px');
+    kick();
   };
   window.addEventListener('pointermove', onMove, { passive: true });
-  btn.addEventListener('pointerleave', reset);
+  btn.addEventListener('pointerleave', () => { tx = 0; ty = 0; kick(); });
 }
 
 // ---- Site theme (light/dark) ----
