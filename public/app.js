@@ -82,6 +82,7 @@ const router = {
     else if (name === 'achievements') this._renderAchievements();
   },
   async _renderHome() {
+    renderHeroBoard();
     await loadBots();
     await loadVariants();
     const featuredBots = state.bots.filter((b) => b.tags && b.tags.includes('featured')).slice(0, 4);
@@ -133,17 +134,20 @@ const router = {
       empty.style.display = 'none';
       list.forEach((b) => {
         const card = document.createElement('article');
-        card.className = 'card' + (b.tags && b.tags.includes('featured') ? ' featured' : '');
+        const isHouse = b.category === 'house';
+        card.className = 'card' + (isHouse ? ' house-card' : '');
         card.innerHTML = `
-          <div class="card-icon">${iconFor(b.icon)}</div>
+          <div class="card-top">
+            <div class="card-icon">${iconFor(b.icon)}</div>
+            ${isHouse ? '<span class="badge badge-house">House bot</span>' : ''}
+          </div>
           <h3>${escapeHtml(b.name)}</h3>
           <p>${escapeHtml(b.description)}</p>
           <div class="card-meta">
             <span class="badge">${escapeHtml(b.difficulty)}</span>
-            ${b.elo != null ? `<span class="badge" style="color:var(--accent);border-color:var(--accent)">${escapeHtml(b.elo)} Elo</span>` : ''}
-            <span class="badge">${escapeHtml(b.category)}</span>
+            ${b.elo != null ? `<span class="badge badge-elo">${escapeHtml(b.elo)} Elo</span>` : ''}
           </div>
-          <button class="btn btn-primary card-play-btn" onclick="event.stopPropagation(); app.openColorPicker({ variantId: 'standard', botId: '${b.id}' })">▶ Play</button>
+          <button class="btn btn-primary card-play-btn" onclick="event.stopPropagation(); app.openColorPicker({ variantId: 'standard', botId: '${b.id}' })">Play ${escapeHtml(b.name)}</button>
         `;
         card.onclick = () => {
           router.go('bot-detail', { id: b.id });
@@ -177,9 +181,8 @@ const router = {
             <p>${escapeHtml(bot.description)}</p>
             <div class="bot-meta">
               <span class="badge">${escapeHtml(bot.difficulty)}</span>
-              ${bot.elo != null ? `<span class="badge" style="color:var(--accent);border-color:var(--accent)">${escapeHtml(bot.elo)} Elo</span>` : ''}
-              <span class="badge">${escapeHtml(bot.category)}</span>
-              ${(bot.tags || []).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join('')}
+              ${bot.elo != null ? `<span class="badge badge-elo">${escapeHtml(bot.elo)} Elo</span>` : ''}
+              ${bot.category === 'house' ? '<span class="badge badge-house">House bot</span>' : ''}
             </div>
             <div class="bot-abilities">
               <h4>Special abilities</h4>
@@ -192,7 +195,7 @@ const router = {
             <h4>Start a game</h4>
             <p>Standard chess against this bot. You'll pick your colour (White, Black or Random) next.</p>
           </div>
-          <button class="btn btn-primary btn-large bot-start-btn" onclick="app.startBotGame('${id}')">▶ Start Game</button>
+          <button class="btn btn-primary btn-large bot-start-btn" onclick="app.startBotGame('${id}')">Start Game</button>
         </div>
       `;
     } catch (err) {
@@ -681,16 +684,33 @@ window.app.changePassword = async () => {
   } catch (e) { status.textContent = e.message; status.className = 'feedback-status error'; }
 };
 
-window.app.deleteAccount = async (btn) => {
-  const status = document.getElementById('account-status');
-  if (!btn.dataset.armed) {
-    btn.dataset.armed = '1';
-    btn.textContent = 'Click again to confirm deletion';
-    status.textContent = 'Enter your current password above, then click Delete again.';
-    status.className = 'feedback-status';
-    return;
-  }
-  const password = document.getElementById('account-current-password').value;
+window.app.showDeleteConfirm = () => {
+  document.getElementById('auth-account-view').style.display = 'none';
+  const view = document.getElementById('delete-confirm-view');
+  view.style.display = '';
+  const pw = document.getElementById('delete-password');
+  pw.value = '';
+  updateDeleteHoldState();
+  const status = document.getElementById('delete-status');
+  status.textContent = '';
+  status.className = 'feedback-status';
+  setTimeout(() => pw.focus(), 50);
+};
+
+window.app.cancelDelete = () => {
+  document.getElementById('delete-confirm-view').style.display = 'none';
+  document.getElementById('auth-account-view').style.display = '';
+};
+
+function updateDeleteHoldState() {
+  const pw = document.getElementById('delete-password');
+  const btn = document.getElementById('delete-hold-btn');
+  if (btn) btn.disabled = !(pw && pw.value.length > 0);
+}
+
+window.app.performDelete = async () => {
+  const status = document.getElementById('delete-status');
+  const password = document.getElementById('delete-password').value;
   try {
     await authPost('/auth/delete', { password });
     state.user = null;
@@ -700,12 +720,58 @@ window.app.deleteAccount = async (btn) => {
     app.closeAuth();
     notify('Account deleted');
   } catch (e) {
-    btn.dataset.armed = '';
-    btn.textContent = 'Delete account';
     status.textContent = e.message;
     status.className = 'feedback-status error';
   }
 };
+
+// Hold-to-confirm: press and hold for ~1.2 seconds (with a fill progress)
+// before the action fires. Quick clicks and accidental presses do nothing.
+// Attaches to any .hold-btn; the button keeps its normal click handler for
+// keyboard activation (Enter/Space) as an accessibility fallback.
+function armHoldButtons() {
+  const HOLD_MS = 1200;
+  document.querySelectorAll('.hold-btn').forEach((btn) => {
+    if (btn.dataset.holdArmed) return;
+    btn.dataset.holdArmed = '1';
+    btn.classList.add('hold-ready');
+    let timer = null, start = 0, raf = null;
+    const reset = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (raf) { cancelAnimationFrame(raf); raf = null; }
+      btn.style.setProperty('--hold', '0%');
+      btn.classList.remove('holding');
+    };
+    const tick = () => {
+      const p = Math.min(100, ((Date.now() - start) / HOLD_MS) * 100);
+      btn.style.setProperty('--hold', p.toFixed(1) + '%');
+      if (p < 100) raf = requestAnimationFrame(tick);
+    };
+    const fire = () => {
+      reset();
+      if (btn.id === 'delete-hold-btn') window.app.performDelete();
+      else if (btn.id === 'resign-btn') resign();
+    };
+    const begin = (e) => {
+      if (btn.disabled) return;
+      if (e && e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+      if (e && e.type !== 'keydown') e.preventDefault();
+      start = Date.now();
+      btn.classList.add('holding');
+      tick();
+      timer = setTimeout(fire, HOLD_MS);
+    };
+    btn.addEventListener('pointerdown', begin);
+    // Keyboard: Enter/Space keydown fires immediately (accessible alternative
+    // to holding). Plain mouse clicks never fire — hold is required.
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); }
+    });
+    ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((ev) => btn.addEventListener(ev, reset));
+    btn.addEventListener('keyup', reset);
+    btn.addEventListener('click', (e) => e.preventDefault());
+  });
+}
 
 window.app.closeAuth = () => {
   document.getElementById('auth-overlay').style.display = 'none';
@@ -760,7 +826,7 @@ window.app.submitAuth = async (event) => {
     app.closeAuth();
     const nudge = document.getElementById('signup-nudge');
     if (nudge) nudge.style.display = 'none';
-    notify(mode === 'signup' ? `Welcome, ${state.user.name}! Stats saved 🎉` : `Welcome back, ${state.user.name}!`);
+    notify(mode === 'signup' ? `Welcome, ${state.user.name}! Stats saved.` : `Welcome back, ${state.user.name}!`);
   } catch (err) {
     status.textContent = err.message;
     status.className = 'feedback-status error';
@@ -822,14 +888,18 @@ function renderGrid(id, items, onClick) {
   grid.innerHTML = '';
   items.forEach((item) => {
     const card = document.createElement('article');
-    card.className = 'card' + (item.tags && item.tags.includes('featured') ? ' featured' : '');
+    const isHouse = item.category === 'house';
+    card.className = 'card' + (isHouse ? ' house-card' : '');
     card.innerHTML = `
-      <div class="card-icon">${iconFor(item.icon)}</div>
+      <div class="card-top">
+        <div class="card-icon">${iconFor(item.icon)}</div>
+        ${isHouse ? '<span class="badge badge-house">House bot</span>' : ''}
+      </div>
       <h3>${escapeHtml(item.name)}</h3>
       <p>${escapeHtml(item.description)}</p>
       <div class="card-meta">
         <span class="badge">${escapeHtml(item.difficulty)}</span>
-        <span class="badge">${escapeHtml(item.category)}</span>
+        ${item.elo != null ? `<span class="badge badge-elo">${escapeHtml(item.elo)} Elo</span>` : ''}
       </div>
     `;
     card.onclick = () => onClick(item);
@@ -847,6 +917,35 @@ function iconFor(name) {
   return icons[name] || '🤖';
 }
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+
+// Hero demo board: a static Italian Game position rendered with the same
+// Chessboard component the game page uses (display only, no interaction).
+function renderHeroBoard() {
+  const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5';
+  const rows = { r: 'r', n: 'n', b: 'b', q: 'q', k: 'k', p: 'p' };
+  const parseFen = (fen) => {
+    const boardStr = fen.split(' ')[0];
+    const board = [];
+    const ranks = boardStr.split('/');
+    for (let r = 0; r < 8; r++) {
+      const row = [];
+      let f = 0;
+      for (const ch of ranks[r]) {
+        if (/\d/.test(ch)) { for (let i = 0; i < Number(ch); i++) row.push(null); f += Number(ch); }
+        else { row.push({ type: rows[ch.toLowerCase()], color: ch === ch.toUpperCase() ? 'w' : 'b', square: String.fromCharCode(97 + f) + (8 - r) }); f++; }
+      }
+      board.push(row);
+    }
+    return board;
+  };
+  try {
+    const cb = new Chessboard('hero-board', { orientation: 'white' });
+    cb.setBoard(parseFen(FEN));
+    cb.setLastMove('f1', 'c4');
+    const el = document.getElementById('hero-board');
+    if (el) el.setAttribute('aria-hidden', 'true');
+  } catch { /* hero board is decorative; the page works without it */ }
+}
 function authHeaders(extra = {}) {
   return state._authToken ? { ...extra, Authorization: `Bearer ${state._authToken}` } : extra;
 }
@@ -1512,12 +1611,34 @@ window.initGame = initGame;
 window.gameUI = { resign, restart };
 window.makePlayerMove = makePlayerMove;
 
+// ---- Site theme (light/dark) ----
+// The initial theme is applied by the inline head script before first paint;
+// this loader only backfills when that script could not run.
+const SITE_THEME_KEY = 'uca_site_theme';
+function loadSiteTheme() {
+  if (document.documentElement.dataset.theme) return;
+  try {
+    const saved = localStorage.getItem(SITE_THEME_KEY);
+    if (saved === 'dark' || saved === 'light') { document.documentElement.dataset.theme = saved; return; }
+  } catch {}
+  document.documentElement.dataset.theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+window.app.toggleTheme = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(SITE_THEME_KEY, next); } catch {}
+};
+
 // Start
 document.addEventListener('DOMContentLoaded', () => {
+  loadSiteTheme();
   loadStats();
   loadAuth();
   loadBoardTheme();
   applyBoardTheme(state.boardTheme);
+  armHoldButtons();
+  const delPw = document.getElementById('delete-password');
+  if (delPw) delPw.addEventListener('input', updateDeleteHoldState);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     app.closeSettings();

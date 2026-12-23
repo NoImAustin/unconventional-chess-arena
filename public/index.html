@@ -7,6 +7,14 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
   <title>Unconventional Chess Arena</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply the saved site theme before first paint (no flash of wrong theme)
+    try {
+      var t = localStorage.getItem('uca_site_theme');
+      if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+    } catch (e) {}
+  </script>
 </head>
 <body>
   <div id="app">
@@ -21,6 +29,7 @@
       </div>
       <div class="nav-actions">
         <button class="btn btn-outline" id="auth-btn" onclick="app.openAuth()">Sign up</button>
+        <button class="btn btn-outline theme-toggle" id="theme-toggle" onclick="app.toggleTheme()" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
         <button class="btn btn-outline settings-btn" onclick="app.openSettings()" aria-label="Settings" title="Settings">⚙</button>
         <button class="btn btn-primary" onclick="router.go('arena')">Play</button>
       </div>
@@ -33,12 +42,15 @@
       <section id="page-home" class="page">
         <div class="home-hero">
           <h1>Play chess against<br><span class="gradient-text">unconventional bots</span></h1>
-          <p class="home-sub">A growing arena of strange, rule-bending opponents and unusual chess variants. Every bot is independently removable — drop a folder and it vanishes.</p>
+          <p class="home-sub">A growing arena of strange, rule-bending opponents and unusual chess variants.</p>
           <div class="home-cta">
             <button class="btn btn-large btn-primary" onclick="router.go('arena')">Enter the Arena</button>
-            <button class="btn btn-large" onclick="router.go('variants')">Variant Lab</button>
           </div>
           <div class="home-stats" id="home-stats"></div>
+          <figure class="hero-demo">
+            <div id="hero-board" aria-label="Chess position preview"></div>
+            <figcaption>An Italian Game position, the starting point for Antoine's and Justice's openings. Pick a bot in the Arena to play a full game.</figcaption>
+          </figure>
         </div>
 
         <div class="home-section">
@@ -58,8 +70,8 @@
 
         <div class="home-section home-about">
           <h2 class="section-title">About the Arena</h2>
-          <p>Unconventional Chess Arena is a platform for playing chess against bots that break the rules in their own way. Blunderfish blunders on purpose. Pacifist won't checkmate until it captures everything. Knightmare moves only knights. Pawn Alternator forces a pawn move every other turn.</p>
-          <p>Each bot lives in its own folder (<code>src/bots/<name>/</code>) with its own metadata, config, and logic. Delete a folder and the bot is gone — nothing else breaks. That's the architecture.</p>
+          <p>Unconventional Chess Arena is a place to play chess against bots that break the rules in their own way. Blunderfish blunders on purpose. Pacifist will not checkmate until it captures everything. Knightmare moves only knights. Pawn Alternator forces a pawn move every other turn.</p>
+          <p>Accounts save your stats and achievements so they follow you across devices. Guest play always works, no account needed.</p>
         </div>
       </section>
 
@@ -154,7 +166,7 @@
         <div class="game-header">
           <div class="game-status" id="game-status">Your turn</div>
           <div class="game-actions">
-            <button class="btn btn-outline" onclick="gameUI.resign()">Resign</button>
+            <button class="btn btn-outline danger-btn hold-btn" id="resign-btn">Hold to resign</button>
             <button class="btn" onclick="router.go('arena')">Leave</button>
           </div>
         </div>
@@ -220,8 +232,12 @@
 
     </main>
     <footer class="site-footer">
-      <span>UNCONVENTIONAL <span class="brand-accent">CHESS</span> ARENA — beta</span>
-      <span class="footer-hint">26 casual bots · 6 house bots · 6 variants · ⚙ top-right for themes, help &amp; feedback</span>
+      <span>UNCONVENTIONAL <span class="brand-accent">CHESS</span> ARENA · beta</span>
+      <span class="footer-links">
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms of Service</a>
+      </span>
+      <span class="footer-hint">32 bots · 6 variants</span>
     </footer>
   </div>
 
@@ -255,15 +271,17 @@
         <button class="btn btn-outline settings-close" onclick="app.closeAuth()" aria-label="Close">✕</button>
       </div>
       <ul class="auth-benefits">
-        <li>💾 Stats &amp; achievements saved — across devices</li>
-        <li>🏆 Join the leaderboard (most bots beaten)</li>
-        <li>🎨 Board theme &amp; progress always with you</li>
+        <li>Stats and achievements saved across devices</li>
+        <li>Board theme travels with your account</li>
       </ul>
       <form id="auth-form" onsubmit="app.submitAuth(event)">
         <div id="auth-name-row">
+          <label class="visually-hidden" for="auth-name">Display name</label>
           <input type="text" id="auth-name" class="control-input feedback-input" placeholder="Display name" maxlength="30" autocomplete="nickname">
         </div>
+        <label class="visually-hidden" for="auth-email">Email</label>
         <input type="email" id="auth-email" class="control-input feedback-input" placeholder="Email" required autocomplete="email">
+        <label class="visually-hidden" for="auth-password">Password</label>
         <input type="password" id="auth-password" class="control-input feedback-input" placeholder="Password (6+ characters)" required minlength="6" autocomplete="current-password">
         <button type="submit" class="btn btn-primary feedback-submit" id="auth-submit-btn">Create account</button>
         <p id="auth-status" class="feedback-status"></p>
@@ -287,9 +305,22 @@
         </div>
         <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
           <button type="button" class="btn btn-outline" onclick="app.logout()">Log out</button>
-          <button type="button" class="btn btn-outline" id="account-delete-btn" onclick="app.deleteAccount(this)" style="color:var(--danger)">Delete account</button>
+          <button type="button" class="btn btn-outline danger-btn" id="account-delete-btn" onclick="app.showDeleteConfirm()">Delete account</button>
         </div>
         <p id="account-status" class="feedback-status"></p>
+      </div>
+      <div id="delete-confirm-view" style="display:none">
+        <h4 class="delete-title">Delete your account?</h4>
+        <p class="delete-body">This permanently removes your account, stats and achievements. It cannot be undone. Enter your password to confirm, then hold the button to delete.</p>
+        <div class="config-row">
+          <label for="delete-password">Password</label>
+          <input type="password" id="delete-password" placeholder="Your current password" autocomplete="current-password">
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline" onclick="app.cancelDelete()">Keep my account</button>
+          <button type="button" class="btn btn-danger hold-btn" id="delete-hold-btn" disabled>Hold to delete</button>
+        </div>
+        <p id="delete-status" class="feedback-status"></p>
       </div>
       <p class="settings-note">Playing as a guest always works — signing up only saves your progress. Your current local stats merge into your new account.</p>
     </div>
