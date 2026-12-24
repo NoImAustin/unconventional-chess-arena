@@ -1349,9 +1349,8 @@ function canPlayerMoveFrom(squareId) {
   }
   const piece = pieceAt(squareId);
   if (!piece || piece.color !== state.playerColor) return false;
-  // Premoves are click-only by design: dragging during the opponent's turn
-  // must not start a drag or plot a premove.
-  if (state.turn !== state.playerColor || state.thinking) return false;
+  // During the opponent's turn, dragging plots a premove (same as clicking).
+  if (state.turn !== state.playerColor || state.thinking) return true;
   return state.verboseMoves.some((m) => m.from === squareId && !m.pass);
 }
 
@@ -1429,11 +1428,10 @@ function cancelQueuedPremove() {
 }
 
 function handlePremoveClick(squareId, fromDrag = false) {
-  // Drag-based premove plotting is intentionally disabled; premoves are
-  // queued only by clicking a piece and then clicking its target.
-  if (fromDrag) return;
-  // Clicking the plotting piece again cancels the premove plot
-  if (squareId === state.selectedSquare) {
+  // Clicking (or drag-starting on) the plotting piece again cancels the plot.
+  // Drag-start is allowed through here so the drag ghost/selection shows;
+  // the actual premove is only committed on drop (handleDrop).
+  if (squareId === state.selectedSquare && !fromDrag) {
     state.selectedSquare = null;
     state._premoveTargets = null;
     renderBoard();
@@ -1481,11 +1479,17 @@ function handleDrop(from, to) {
     if (from === to) chooseSecretQueen(from);
     return;
   }
-  // During the opponent's turn, drops do not plot premoves (click-only).
+  // During the opponent's turn, a drop queues a premove (like a click).
   if (state.turn !== state.playerColor || state.thinking) {
-    state.selectedSquare = null;
-    state._premoveTargets = null;
-    renderBoard();
+    if (state._premoveTargets && state._premoveTargets.has(to)) setPremove(from, to);
+    else if (from === to) {
+      // Dropped back on its own square: keep it selected for click-plotting.
+      if (state.chessboard) state.chessboard.setSelection(from, [...(state._premoveTargets || [])]);
+    } else {
+      state.selectedSquare = null;
+      state._premoveTargets = null;
+      renderBoard();
+    }
     return;
   }
   if (!attemptMove(from, to)) {

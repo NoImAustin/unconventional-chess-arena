@@ -153,9 +153,11 @@ class Chessboard {
     document.querySelectorAll('.cb-drag-ghost-img, .cb-drag-ghost-char').forEach((el) => el.remove());
     // Let the app clear its selection when an active drag is cancelled
     // (right-click / Esc / blur / navigation) so the piece is simply put back.
-    if (wasDragging && this._onDragCancel) {
+    // Suppressed on a successful drop: onDrop owns the state transition.
+    if (wasDragging && this._onDragCancel && !this._suppressDragCancel) {
       try { this._onDragCancel(); } catch {}
     }
+    this._suppressDragCancel = false;
   }
 
   _onPointerMove(e) {
@@ -208,14 +210,21 @@ class Chessboard {
     if (!d) return;
     const from = d.from;
     const wasDragging = d.dragging;
-    this.cancelDrag();
-    if (!wasDragging) return; // plain click: click handler will run
-    this._suppressClick = true;
-    setTimeout(() => { this._suppressClick = false; }, 350);
+    if (!wasDragging) { this.cancelDrag(); return; } // plain click: click handler will run
+    // Compute the drop target BEFORE cleaning up: cancelDrag() fires the
+    // app's onDragCancel, which clears selection/premove plotting state
+    // that onDrop needs (e.g. premove targets during the opponent's turn).
     const elAt = document.elementFromPoint(e.clientX, e.clientY);
     const targetEl = elAt && elAt.closest ? elAt.closest('.cb-square') : null;
     const to = targetEl ? targetEl.dataset.square : null;
+    const suppressDragCancel = !!this._onDrop;
+    this._suppressDragCancel = suppressDragCancel;
+    this.cancelDrag();
+    this._suppressClick = true;
+    setTimeout(() => { this._suppressClick = false; }, 350);
     if (to && to !== from) {
+      try { this._onDrop(from, to); } catch {}
+    } else if (to && to === from && this._onDrop) {
       try { this._onDrop(from, to); } catch {}
     }
   }
