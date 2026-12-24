@@ -138,7 +138,7 @@ const router = {
         card.className = 'card' + (isHouse ? ' house-card' : '');
         card.innerHTML = `
           <div class="card-top">
-            <div class="card-icon">${iconFor(b.icon)}</div>
+            ${iconFor(b.icon) ? `<div class="card-icon">${iconFor(b.icon)}</div>` : ''}
             ${isHouse ? '<span class="badge badge-house">House bot</span>' : ''}
           </div>
           <h3>${escapeHtml(b.name)}</h3>
@@ -176,7 +176,7 @@ const router = {
       content.innerHTML = `
         <div class="bot-detail-main">
           <div class="bot-detail-header">
-            <div class="bot-icon">${iconFor(bot.icon)}</div>
+            ${iconFor(bot.icon) ? `<div class="bot-icon">${iconFor(bot.icon)}</div>` : ''}
             <h2>${escapeHtml(bot.name)}</h2>
             <p>${escapeHtml(bot.description)}</p>
             <div class="bot-meta">
@@ -297,32 +297,32 @@ const VARIANT_IDS = ['pawn-alternator', 'reverse-chess', 'circular-chess', 'doub
 function achievementDefinitions() {
   return [
     // Visible ladder
-    { id: 'first-win', name: 'First Victory', icon: '🏆', desc: 'Win your first game against any bot.' },
-    { id: 'five-wins', name: 'Rising Star', icon: '⭐', desc: 'Win 5 games total.' },
-    { id: 'ten-wins', name: 'Veteran', icon: '🎖️', desc: 'Win 10 games total.' },
-    { id: 'twentyfive-wins', name: 'Arena Regular', icon: '♞', desc: 'Win 25 games total.' },
-    { id: 'fifty-wins', name: 'Arena Master', icon: '♚', desc: 'Win 50 games total.' },
-    { id: 'bot-collector', name: 'Bot Collector', icon: '🤖', desc: 'Beat 5 different bots.' },
-    { id: 'bot-safari', name: 'Bot Safari', icon: '🧭', desc: 'Beat 15 different bots.' },
-    { id: 'master-of-all', name: 'Master of All', icon: '👑', desc: 'Beat all 26 casual bots.' },
-    { id: 'house-breaker', name: 'House Breaker', icon: '🏠', desc: 'Beat all 6 house bots.' },
-    { id: 'centurion', name: 'Centurion', icon: '💯', desc: 'Play 100 games.' },
-    { id: 'marathon', name: 'Marathon', icon: '🏃', desc: 'Play 250 games.' },
-    { id: 'variant-explorer', name: 'Variant Explorer', icon: '🧪', desc: 'Play every variant at least once.' },
-    { id: 'blunderfish-bane', name: 'Blunderfish Bane', icon: '🐟', desc: 'Beat Blunderfish.' },
-    { id: 'kingless-conqueror', name: 'Kingless Conqueror', icon: '👑', desc: 'Beat Kingless.' },
-    { id: 'chaos-tamer', name: 'Chaos Tamer', icon: '🎲', desc: 'Beat Chaos Engine.' },
-    { id: 'pacifist-overcome', name: 'Pacifist Overcome', icon: '🛡️', desc: 'Beat Pacifist.' },
-    { id: 'final-boss-down', name: 'Final Boss Down', icon: '👹', desc: 'Beat Final Boss.' },
-    { id: 'impossible-made-possible', name: 'Impossible Made Possible', icon: '🧩', desc: 'Beat Impossible Bot.' },
-    { id: 'time-traveler-tamed', name: 'Time Traveler Tamed', icon: '⏳', desc: 'Beat The Time Traveler.' },
-    { id: 'evolution-slayer', name: 'Evolution Slayer', icon: '🧬', desc: 'Beat Evolution Engine.' },
+    { id: 'first-win', name: 'First Victory', desc: 'Win your first game against any bot.' },
+    { id: 'five-wins', name: 'Rising Star', desc: 'Win 5 games total.' },
+    { id: 'ten-wins', name: 'Veteran', desc: 'Win 10 games total.' },
+    { id: 'twentyfive-wins', name: 'Arena Regular', desc: 'Win 25 games total.' },
+    { id: 'fifty-wins', name: 'Arena Master', desc: 'Win 50 games total.' },
+    { id: 'bot-collector', name: 'Bot Collector', desc: 'Beat 5 different bots.' },
+    { id: 'bot-safari', name: 'Bot Safari', desc: 'Beat 15 different bots.' },
+    { id: 'master-of-all', name: 'Master of All', desc: 'Beat all 26 casual bots.' },
+    { id: 'house-breaker', name: 'House Breaker', desc: 'Beat all 6 house bots.' },
+    { id: 'centurion', name: 'Centurion', desc: 'Play 100 games.' },
+    { id: 'marathon', name: 'Marathon', desc: 'Play 250 games.' },
+    { id: 'variant-explorer', name: 'Variant Explorer', desc: 'Play every variant at least once.' },
+    { id: 'blunderfish-bane', name: 'Blunderfish Bane', desc: 'Beat Blunderfish.' },
+    { id: 'kingless-conqueror', name: 'Kingless Conqueror', desc: 'Beat Kingless.' },
+    { id: 'chaos-tamer', name: 'Chaos Tamer', desc: 'Beat Chaos Engine.' },
+    { id: 'pacifist-overcome', name: 'Pacifist Overcome', desc: 'Beat Pacifist.' },
+    { id: 'final-boss-down', name: 'Final Boss Down', desc: 'Beat Final Boss.' },
+    { id: 'impossible-made-possible', name: 'Impossible Made Possible', desc: 'Beat Impossible Bot.' },
+    { id: 'time-traveler-tamed', name: 'Time Traveler Tamed', desc: 'Beat The Time Traveler.' },
+    { id: 'evolution-slayer', name: 'Evolution Slayer', desc: 'Beat Evolution Engine.' },
     // Hidden / secret achievements (criteria intentionally not shown)
-    { id: 'secret-pip-slayer', name: '???', icon: '🤫', desc: 'You found something. Keep it quiet.', secret: true },
-    { id: 'secret-austin-win', name: '???', icon: '🤫', desc: 'A familiar face falls. Hmm.', secret: true },
-    { id: 'secret-luke-win', name: '???', icon: '🤫', desc: 'That should not have happened.', secret: true },
-    { id: 'secret-secret-queen-win', name: '???', icon: '🤫', desc: 'The hidden queen strikes gold.', secret: true },
-    { id: 'secret-250-moves', name: '???', icon: '🤫', desc: 'Endurance, rewarded quietly.', secret: true },
+    { id: 'secret-pip-slayer', name: '???', desc: 'You found something. Keep it quiet.', secret: true },
+    { id: 'secret-austin-win', name: '???', desc: 'A familiar face falls. Hmm.', secret: true },
+    { id: 'secret-luke-win', name: '???', desc: 'That should not have happened.', secret: true },
+    { id: 'secret-secret-queen-win', name: '???', desc: 'The hidden queen strikes gold.', secret: true },
+    { id: 'secret-250-moves', name: '???', desc: 'Endurance, rewarded quietly.', secret: true },
   ];
 }
 
@@ -427,9 +427,7 @@ function renderStats() {
       card.className = 'achievement-card ' + (unlocked ? 'unlocked' : 'locked') + (d.secret && !unlocked ? ' secret-locked' : '');
       const shownName = d.secret && !unlocked ? '???' : escapeHtml(d.name);
       const shownDesc = d.secret && !unlocked ? 'A hidden achievement is waiting.' : escapeHtml(d.desc);
-      const shownIcon = d.secret && !unlocked ? '🔒' : d.icon;
       card.innerHTML = `
-        <div class="ach-icon">${shownIcon}</div>
         <h4>${shownName}</h4>
         <p>${shownDesc}</p>
         ${unlocked ? '<span class="badge" style="background:var(--success);color:#fff">Unlocked</span>' : '<span class="badge">Locked</span>'}
@@ -580,7 +578,7 @@ function renderOpponentList(filter = '') {
       const quirk = (b.specialAbilities && b.specialAbilities[0]) || b.description;
       const badgeText = b.elo != null ? `${b.elo} Elo` : b.difficulty;
       btn.innerHTML = `
-        <span class="opponent-icon">${iconFor(b.icon)}</span>
+        ${iconFor(b.icon) ? `<span class="opponent-icon">${iconFor(b.icon)}</span>` : ''}
         <span class="opponent-meta">
           <span class="opponent-name">${escapeHtml(b.name)}</span>
           <span class="opponent-quirk" style="display:block">${escapeHtml(quirk)}</span>
@@ -635,7 +633,7 @@ window.app.selectColor = (choice) => {
 function updateAuthButton() {
   const btn = document.getElementById('auth-btn');
   if (!btn) return;
-  btn.textContent = state.user ? `👤 ${state.user.name}` : 'Sign up';
+  btn.textContent = state.user ? state.user.name : 'Sign up';
 }
 
 function syncProgress() {
@@ -688,9 +686,9 @@ window.app.openAuth = (mode) => {
       accountView.style.display = 'block';
       const s = state.stats || {};
       document.getElementById('account-info').innerHTML = `
-        <li>👤 <strong>${escapeHtml(state.user.name)}</strong> · ${escapeHtml(state.user.email)}</li>
-        <li>🎮 ${s.gamesPlayed || 0} games played · ${s.gamesWon || 0} won · win rate ${s.gamesPlayed ? ((s.gamesWon / s.gamesPlayed) * 100).toFixed(1) : 0}%</li>
-        <li>🤖 Bots beaten: ${Object.keys(s.winsByBot || {}).length} / 32</li>`;
+        <li><strong>${escapeHtml(state.user.name)}</strong> · ${escapeHtml(state.user.email)}</li>
+        <li>${s.gamesPlayed || 0} games played · ${s.gamesWon || 0} won · win rate ${s.gamesPlayed ? ((s.gamesWon / s.gamesPlayed) * 100).toFixed(1) : 0}%</li>
+        <li>Bots beaten: ${Object.keys(s.winsByBot || {}).length} / 32</li>`;
       document.getElementById('account-new-name').value = state.user.name;
     }
     document.getElementById('auth-overlay').style.display = 'flex';
@@ -997,7 +995,7 @@ function renderGrid(id, items, onClick) {
     card.className = 'card' + (isHouse ? ' house-card' : '');
     card.innerHTML = `
       <div class="card-top">
-        <div class="card-icon">${iconFor(item.icon)}</div>
+        ${iconFor(item.icon) ? `<div class="card-icon">${iconFor(item.icon)}</div>` : ''}
         ${isHouse ? '<span class="badge badge-house">House bot</span>' : ''}
       </div>
       <h3>${escapeHtml(item.name)}</h3>
@@ -1012,14 +1010,12 @@ function renderGrid(id, items, onClick) {
   });
 }
 function iconFor(name) {
+  // Deliberately spare: typography and badges identify cards. Only symbols
+  // that read as chess notation (not decorative emoji) are kept.
   const icons = {
-    fish: '🐟', shield: '🛡️', coin: '💰', gift: '🎁', crown: '👑', mirror: '🪞',
-    dice: '🎲', book: '📖', trophy: '🏆', flash: '⚡', shadow: '👤', wall: '🧱',
-    horse: '🐎', pawn: '♙', queen: '♛', fist: '👊', head: '🧠', clock: '⏳',
-    brain: '🧠', question: '❓', secret: '🤫', boss: '👹', mind: '🌀', glitch: '🌀',
-    circle: '⭕', double: '♾️', virus: '🦠',
+    pawn: '♙', queen: '♛', crown: '♚',
   };
-  return icons[name] || '🤖';
+  return icons[name] || '';
 }
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 
@@ -1218,7 +1214,11 @@ function renderGame() {
   const nameTop = document.getElementById('name-top');
   if (nameTop) nameTop.textContent = botName;
   const avatarTop = document.getElementById('avatar-top');
-  if (avatarTop) avatarTop.textContent = state.botUI ? iconFor(state.botUI.icon) : '🤖';
+  if (avatarTop) {
+    const glyph = state.botUI ? iconFor(state.botUI.icon) : '';
+    avatarTop.textContent = glyph;
+    avatarTop.style.display = glyph ? '' : 'none';
+  }
 
   const statusEl = document.getElementById('game-status');
   if (state.status === 'over') {

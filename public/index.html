@@ -79,7 +79,7 @@
       <section id="page-arena" class="page">
         <div class="arena-header">
           <h2>Bot Arena</h2>
-          <p class="arena-sub">Choose your opponent. Every bot is independently removable.</p>
+          <p class="arena-sub">Choose your opponent.</p>
         </div>
 
         <div class="arena-controls">
@@ -149,7 +149,7 @@
 
         <div id="ach-leaderboard-view" style="display:none;">
           <div class="leaderboard-card card" style="grid-column: 1 / -1;">
-            <h3>🏆 Leaderboard — Most Bots Beaten</h3>
+            <h3>Leaderboard — Most Bots Beaten</h3>
             <div class="leaderboard-list" id="leaderboard-list"></div>
           </div>
         </div>
@@ -183,7 +183,7 @@
           <!-- Center: opponent bar, board, player bar (chess.com style) -->
           <div class="game-board-wrap">
             <div class="player-bar" id="bar-top">
-              <span class="player-avatar" id="avatar-top">🤖</span>
+              <span class="player-avatar" id="avatar-top" style="display:none"></span>
               <span class="player-name" id="name-top">Opponent</span>
               <span class="captured-inline" id="cap-top"></span>
               <span class="material-diff" id="mat-top"></span>
@@ -192,7 +192,6 @@
             <div id="chessboard"></div>
             <div class="board-hint" id="board-hint"></div>
             <div class="player-bar" id="bar-bottom">
-              <span class="player-avatar" id="avatar-bottom">👤</span>
               <span class="player-name" id="name-bottom">You</span>
               <span class="captured-inline" id="cap-bottom"></span>
               <span class="material-diff" id="mat-bottom"></span>
