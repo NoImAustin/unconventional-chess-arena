@@ -868,27 +868,62 @@ a:hover { text-decoration: underline; }
 .game-over-stats { margin-bottom: 24px; text-align: left; font-size: 14px; color: var(--text-muted); }
 .game-over-actions { display: flex; gap: 12px; justify-content: center; }
 
-/* Secret Queen picker */
-.secret-choice-overlay {
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.45);
-  display: flex; align-items: flex-start; justify-content: center;
-  padding-top: 28px;
-  z-index: 1200;
-  pointer-events: none;
+/* Secret Queen picker: a non-covering banner. The board stays fully usable;
+   eligible pawns get a clear outline and a small private "sh" reminder. */
+.secret-choice-banner {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 14px;
+  max-width: 620px;
 }
 .secret-choice-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--accent);
   border-radius: var(--radius);
-  padding: 18px 20px;
-  width: min(560px, calc(100vw - 32px));
-  pointer-events: auto;
+  padding: 14px 18px;
   text-align: center;
+  width: 100%;
 }
-.secret-choice-card h3 { margin-bottom: 8px; }
+.secret-choice-card h3 { margin-bottom: 6px; }
 .secret-choice-card p { color: var(--text-muted); font-size: 14px; line-height: 1.5; }
-.cb-square.secret-choice { box-shadow: inset 0 0 0 3px var(--accent); cursor: pointer; }
+.cb-square.secret-choice {
+  box-shadow: inset 0 0 0 3px var(--accent);
+  cursor: pointer;
+}
+.cb-square.secret-choice::after {
+  content: 'sh';
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  z-index: 6;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  line-height: 1;
+  padding: 2px 5px;
+  pointer-events: none;
+}
+.cb-square.secret-own-queen { box-shadow: inset 0 0 0 3px rgba(0,102,204,0.55); }
+.cb-secret-marker {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  z-index: 6;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  line-height: 1;
+  padding: 2px 5px;
+  pointer-events: none;
+}
 .cb-square.secret-revealed-flash { box-shadow: inset 0 0 0 100px rgba(214,178,94,0.55); }
 
 @media (prefers-reduced-motion: reduce) {

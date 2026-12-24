@@ -114,6 +114,19 @@ describe('Secret Queen variant', () => {
     expect(state.revealedSquares.b).toBeNull();
   });
 
+  it('keeps the viewer’s own hidden queen as a pawn on the public board', () => {
+    const e = ready();
+    const pub = e.publicBoard('w');
+    let own = null;
+    let opponent = null;
+    for (const row of pub) for (const c of row) {
+      if (c && c.square === 'e2') own = c;
+      if (c && c.square === 'd7') opponent = c;
+    }
+    expect(own.type).toBe('p');
+    expect(opponent.type).toBe('p');
+  });
+
   it('supports castling, double push, en passant, check and mate basics', () => {
     const e = ready();
     e.move('e4');

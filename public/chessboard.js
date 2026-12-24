@@ -23,6 +23,7 @@ class Chessboard {
     this._onDragCancel = options.onDragCancel || null;
     this._onPremoveCancel = options.onPremoveCancel || null;
     this._drag = null; // {from, startX, startY, dragging, ghost}
+    this._privateMarkedSquare = null; // Secret Queen: viewer's own hidden queen (private "sh" badge)
     this._suppressClick = false;
     this.flip = options.orientation === 'black';
     this.selectedSquare = null;
@@ -72,6 +73,13 @@ class Chessboard {
         charEl.className = 'cb-piece-char';
         el.appendChild(charEl);
 
+        const markerEl = document.createElement('span');
+        markerEl.className = 'cb-secret-marker';
+        markerEl.textContent = 'sh';
+        markerEl.setAttribute('aria-hidden', 'true');
+        markerEl.style.display = 'none';
+        el.appendChild(markerEl);
+
         const imgEl = document.createElement('img');
         imgEl.className = 'cb-piece-img';
         imgEl.alt = '';
@@ -95,7 +103,7 @@ class Chessboard {
         });
         el.addEventListener('pointerdown', (e) => this._onPointerDown(e, squareId));
         this.container.appendChild(el);
-        this.squares.set(squareId, { el, imgEl, charEl });
+        this.squares.set(squareId, { el, imgEl, charEl, markerEl });
       }
     }
   }
@@ -279,6 +287,11 @@ class Chessboard {
     this._render();
   }
 
+  setPrivateMarker(squareId) {
+    this._privateMarkedSquare = squareId || null;
+    this._render();
+  }
+
   _pieceAt(squareId) {
     const f = squareId.charCodeAt(0) - 97;
     const rank = parseInt(squareId[1], 10); // 1-8
@@ -332,7 +345,7 @@ class Chessboard {
 
   _render() {
     const inCheck = this._kingSquaresInCheck();
-    for (const [squareId, { el, imgEl, charEl }] of this.squares) {
+    for (const [squareId, { el, imgEl, charEl, markerEl }] of this.squares) {
       el.classList.toggle('selected', this.selectedSquare === squareId);
       el.classList.toggle('legal', this.legalTargets.has(squareId));
       el.classList.toggle('check', inCheck.has(squareId));
@@ -340,6 +353,12 @@ class Chessboard {
       el.classList.toggle('premove', !!(this._premove && (this._premove.from === squareId || this._premove.to === squareId)));
 
       const piece = this._pieceAt(squareId);
+      const isPrivateMarker = this._privateMarkedSquare === squareId;
+      if (markerEl) {
+        markerEl.style.display = isPrivateMarker && piece && piece.type === 'p' ? '' : 'none';
+        if (isPrivateMarker && piece) el.classList.add('secret-own-queen');
+        else el.classList.remove('secret-own-queen');
+      }
       if (!piece) {
         imgEl.style.display = 'none';
         imgEl.removeAttribute('src');

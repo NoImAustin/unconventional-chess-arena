@@ -1165,10 +1165,11 @@ function isSecretQueenChoicePending() {
 function renderSecretChoiceOverlay() {
   const overlay = document.getElementById('secret-choice-overlay');
   if (!overlay) return;
-  overlay.style.display = isSecretQueenChoicePending() ? 'flex' : 'none';
+  const pending = isSecretQueenChoicePending();
+  overlay.style.display = pending ? 'flex' : 'none';
   if (state.chessboard) {
     document.querySelectorAll('#chessboard .cb-square.secret-choice').forEach((el) => el.classList.remove('secret-choice'));
-    if (isSecretQueenChoicePending()) {
+    if (pending) {
       for (const row of state.board || []) {
         for (const cell of row) {
           if (cell && cell.type === 'p' && cell.color === state.playerColor) {
@@ -1177,6 +1178,11 @@ function renderSecretChoiceOverlay() {
           }
         }
       }
+    }
+    const vs = state.variantState || {};
+    const ownHiddenQueen = (!vs.mySecretRevealed && vs.mySecretSquare) ? vs.mySecretSquare : null;
+    if (typeof state.chessboard.setPrivateMarker === 'function') {
+      state.chessboard.setPrivateMarker(ownHiddenQueen);
     }
   }
 }

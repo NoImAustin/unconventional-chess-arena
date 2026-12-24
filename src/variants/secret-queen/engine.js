@@ -557,16 +557,18 @@ export default class SecretQueenEngine {
     return cloneBoard(this._board);
   }
 
-  // Board as the player should see it: their own revealed queen shows as a
-  // queen; the opponent's queen shows only once revealed (or at game end).
+  // Board as the player should see it. Crucially, the viewer's OWN hidden
+  // queen stays a pawn on the public board (the UI adds a private "sh"
+  // badge from variantState). A queen glyph appears only after that side's
+  // queen has been revealed, or for the opponent once revealed/at game end.
   publicBoard(viewerColor) {
     const over = this.isGameOver();
     return this._board.map((row) => row.map((cell) => {
       if (!cell) return null;
       const copy = { ...cell };
       if (copy.type === 'p' && this._secretAt(copy.color, copy.square)) {
-        const visible = copy.color === viewerColor || this._revealed[copy.color] || over;
-        if (visible) copy.type = 'q';
+        const revealedToViewer = this._revealed[copy.color] || over;
+        if (revealedToViewer) copy.type = 'q';
       }
       return copy;
     }));
