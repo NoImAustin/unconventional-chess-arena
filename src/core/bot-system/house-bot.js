@@ -194,6 +194,20 @@ export async function playAtElo(game, cfg = {}) {
     } catch { /* fall back to search pick */ }
   }
 
+  // Final guard: style bonuses / Stockfish mix-in must never override the
+  // no-queen-hang rule for 1400+ bots (except mating moves).
+  if (elo >= 1400 && chosen && !chosen.san.includes('#')) {
+    const finalHang = BotBase.hangingAfter(game, chosen.san);
+    if (finalHang.hangs && finalHang.value >= 900) {
+      const safe = adjusted.find((m) => {
+        if (m.san.includes('#')) return true;
+        const h = BotBase.hangingAfter(game, m.san);
+        return !(h.hangs && h.value >= 900);
+      });
+      if (safe) chosen = safe;
+    }
+  }
+
   return {
     san: chosen.san,
     metadata: { elo, style, source, engineScore: chosen.engineScore, evalLossCp: Math.round(bestScore - (chosen.score ?? bestScore)), capture: !!chosen.captured },

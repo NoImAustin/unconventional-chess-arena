@@ -20,7 +20,8 @@
 import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
-import { getStore, listUsers, deleteUser, updateUser } from './src/core/auth/store.js';
+import { getStore, listUsers, listLeaderboard, deleteUser, updateUser, setVerification, getVerification, deleteVerification, verifyEmail } from './src/core/auth/store.js';
+import { sendVerificationEmail, mailConfigured } from './src/core/email/mailer.js';
 import { listFeedback, deleteFeedback } from './src/core/feedback/store.js';
 import { trackEvent, listEvents } from './src/core/analytics/store.js';
 import { createRequire } from 'module';
@@ -102,6 +103,8 @@ function rateLimit(routeKey, limit, windowMs) {
 }
 app.use('/api/auth/login', rateLimit('login', 10, 60000));
 app.use('/api/auth/signup', rateLimit('signup', 5, 60000));
+app.use('/api/auth/verify-email', rateLimit('verify-email', 20, 60000));
+app.use('/api/auth/resend-verification', rateLimit('resend-verification', 5, 60000));
 app.use('/api/feedback', rateLimit('feedback', 20, 60000));
 app.use('/api/analytics', rateLimit('analytics', 240, 60000));
 app.use('/api/game/create', rateLimit('game-create', 60, 60000));
@@ -201,16 +204,29 @@ app.post('/api/game/create', async (req, res) => {
 });
 
 app.get('/api/game/:id/state', async (req, res) => {
-  const session = controller.getSession(req.params.id);
+  const session = await controller.getSession(req.params.id);
   if (!session) return res.status(404).json({ error: 'Game not found' });
   if (!(await checkGameBinding(req, res, session))) return;
   // Single source of truth for public game state (verbose moves etc.)
   res.json(controller._publicState(session));
 });
 
+app.post('/api/game/:id/choose-secret', async (req, res) => {
+  try {
+    const session = await controller.getSession(req.params.id);
+    if (!session) return res.status(404).json({ error: 'Game not found' });
+    if (!(await checkGameBinding(req, res, session))) return;
+    const { square } = req.body || {};
+    const state = await controller.chooseSecret(req.params.id, session.playerColor, square);
+    res.json(state);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 app.post('/api/game/:id/move', async (req, res) => {
   try {
-    const session = controller.getSession(req.params.id);
+    const session = await controller.getSession(req.params.id);
     if (session && !(await checkGameBinding(req, res, session))) return;
     const { san } = req.body || {};
     if (!san && san !== null) return res.status(400).json({ error: 'Missing san' });
@@ -223,7 +239,7 @@ app.post('/api/game/:id/move', async (req, res) => {
 
 app.post('/api/game/:id/bot-move', async (req, res) => {
   try {
-    const session = controller.getSession(req.params.id);
+    const session = await controller.getSession(req.params.id);
     if (session && !(await checkGameBinding(req, res, session))) return;
     const state = await controller.botMove(req.params.id);
     res.json(state);
@@ -234,7 +250,7 @@ app.post('/api/game/:id/bot-move', async (req, res) => {
 
 app.post('/api/game/:id/resign', async (req, res) => {
   try {
-    const session = controller.getSession(req.params.id);
+    const session = await controller.getSession(req.params.id);
     if (session && !(await checkGameBinding(req, res, session))) return;
     const state = await controller.resign(req.params.id);
     res.json(state);
@@ -245,7 +261,7 @@ app.post('/api/game/:id/resign', async (req, res) => {
 
 app.post('/api/game/:id/configure', async (req, res) => {
   try {
-    const session = controller.getSession(req.params.id);
+    const session = await controller.getSession(req.params.id);
     if (session && !(await checkGameBinding(req, res, session))) return;
     const { config } = req.body || {};
     const state = await controller.configureBot(req.params.id, config);
@@ -256,9 +272,9 @@ app.post('/api/game/:id/configure', async (req, res) => {
 });
 
 app.post('/api/game/:id/dispose', async (req, res) => {
-  const session = controller.getSession(req.params.id);
+  const session = await controller.getSession(req.params.id);
   if (session && !(await checkGameBinding(req, res, session))) return;
-  controller.disposeSession(req.params.id);
+  await controller.disposeSession(req.params.id);
   res.json({ ok: true });
 });
 
@@ -349,10 +365,20 @@ function validateStats(stats) {
     }
     return out;
   };
+  // Server-side achievement allowlist mirror (kept in sync with the client
+  // definitions in public/app.js). Unknown ids are dropped on save.
+  const ALLOWED_ACHIEVEMENT_IDS = new Set([
+    'first-win', 'five-wins', 'ten-wins', 'twentyfive-wins', 'fifty-wins',
+    'bot-collector', 'bot-safari', 'master-of-all', 'house-breaker',
+    'centurion', 'marathon', 'variant-explorer',
+    'blunderfish-bane', 'kingless-conqueror', 'chaos-tamer', 'pacifist-overcome',
+    'final-boss-down', 'impossible-made-possible', 'time-traveler-tamed', 'evolution-slayer',
+    'secret-pip-slayer', 'secret-austin-win', 'secret-luke-win', 'secret-secret-queen-win', 'secret-250-moves',
+  ]);
   const achievements = {};
   if (stats.achievements && typeof stats.achievements === 'object' && !Array.isArray(stats.achievements)) {
     for (const [k, v] of Object.entries(stats.achievements).slice(0, 100)) {
-      if (typeof k === 'string' && k.length <= 60 && v && typeof v === 'object') {
+      if (typeof k === 'string' && k.length <= 60 && ALLOWED_ACHIEVEMENT_IDS.has(k) && v && typeof v === 'object') {
         achievements[k] = { unlocked: !!v.unlocked, at: intIn(v.at, 4102444800000) };
       }
     }
@@ -371,6 +397,73 @@ function validateStats(stats) {
   };
 }
 
+// ---- Display-name filter ----
+// Blocks profanity/slurs in usernames, including common obfuscations
+// (leet substitutions, separators, repeated letters). Deliberately
+// word-boundary aware so ordinary names containing a blocked substring
+// (e.g. "Scunthorpe") are not rejected; compacted forms are also checked
+// so "f.u.c.k" style names are caught.
+const BLOCKED_NAME_WORDS = new Set([
+  'fuck', 'fucks', 'fucked', 'fucking', 'fucker', 'fuckers', 'motherfucker', 'motherfuckers',
+  'shit', 'shits', 'shitty', 'bullshit', 'shithead',
+  'bitch', 'bitches', 'bitching',
+  'asshole', 'assholes', 'arsehole',
+  'bastard', 'bastards',
+  'dick', 'dicks', 'cock', 'cocks', 'pussy', 'pussies', 'cunt', 'cunts',
+  'whore', 'whores', 'slut', 'sluts', 'retard', 'retards', 'retarded',
+  'nigger', 'niggers', 'nigga', 'niggas', 'faggot', 'faggots', 'fag', 'fags',
+  'porn', 'porno', 'sex', 'sexual', 'nude', 'nudes',
+  'kill yourself', 'kys', 'die', 'suicide',
+]);
+// Slurs/profanity severe enough to block even when embedded in a longer
+// token (e.g. "xfuckx", "fuckyou"). Ordinary names that merely contain
+// these letters as part of a different word are still allowed via the
+// word-boundary pass above unless the collapsed form matches exactly.
+const BLOCKED_NAME_SUBSTRINGS = [
+  'fuck', 'motherfucker', 'nigger', 'nigga', 'cunt', 'faggot',
+  'kys', 'kill yourself', 'killurself',
+];
+const ALLOWED_NAME_SUBSTRINGS = new Set([
+  'scunthorpe', 'penistone', 'hitchcock', 'peacock', 'hancock', 'cockburn',
+  'assassin', 'passion', 'compass', 'chessex', 'susse x', 'essex',
+  'michigan', 'chick', 'hick',
+]);
+function normalizeNameForFilter(name) {
+  return String(name || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[013457!|]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '!': 'i', '|': 'i' }[c] || c))
+    .replace(/[@]/g, 'a')
+    .replace(/[$]/g, 's')
+    .replace(/vv/g, 'w');
+}
+function nameIsBlocked(name) {
+  const normalized = normalizeNameForFilter(name);
+  const words = normalized.split(/[^a-z]+/).filter(Boolean);
+  const compact = words.join('');
+  const collapse = (s) => s.replace(/(.)\1{2,}/g, '$1$1');
+  const collapsedWords = words.map(collapse);
+  const collapsedCompact = collapse(compact);
+  const phrases = ['kill yourself', 'kys'];
+  if (phrases.some((p) => normalized.includes(p))) return true;
+  const wordSet = new Set([...words, ...collapsedWords]);
+  for (const w of BLOCKED_NAME_WORDS) {
+    if (w.includes(' ')) continue;
+    if (wordSet.has(w) || wordSet.has(collapse(w))) return true;
+    // Compacted whole-name check catches separators/leet between letters
+    if (compact === w || collapsedCompact === collapse(w)) return true;
+  }
+  for (const sub of BLOCKED_NAME_SUBSTRINGS) {
+    if (compact.includes(sub) && !ALLOWED_NAME_SUBSTRINGS.has(compact)) return true;
+    if (collapsedCompact.includes(sub) && !ALLOWED_NAME_SUBSTRINGS.has(collapsedCompact)) return true;
+  }
+  return false;
+}
+function nameFilterError(name) {
+  return nameIsBlocked(name) ? 'That name contains language we do not allow. Please choose another.' : null;
+}
+
 function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 64).toString('hex');
 }
@@ -379,7 +472,20 @@ function publicUser(record) {
   if (!record) return null;
   let stats = record.stats ?? null;
   if (typeof stats === 'string') { try { stats = JSON.parse(stats); } catch { stats = null; } }
-  return { id: record.id, name: record.name, email: record.email, stats, createdAt: record.created_at || record.createdAt || null };
+  const verifiedRaw = record.emailVerified ?? record.email_verified;
+  return { id: record.id, name: record.name, email: record.email, stats, emailVerified: verifiedRaw === undefined ? true : Boolean(Number(verifiedRaw)), createdAt: record.created_at || record.createdAt || null };
+}
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+async function issueVerification(email, name) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString();
+  await setVerification(email, hashToken(token), expiresAt);
+  const sent = await sendVerificationEmail({ to: email, name, token });
+  return { token, sent, devToken: sent && sent.devToken ? sent.devToken : token };
 }
 
 // (requireAuth superseded by async getAuthUser above, which also enforces
@@ -391,6 +497,8 @@ app.post('/api/auth/signup', async (req, res) => {
     const cleanName = String(name || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (cleanName.length < 2 || cleanName.length > 30) return res.status(400).json({ error: 'Name must be 2-30 characters' });
+    const blockedName = nameFilterError(cleanName);
+    if (blockedName) return res.status(400).json({ error: blockedName });
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return res.status(400).json({ error: 'Enter a valid email' });
     if (!password || String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
     const store = getStore();
@@ -410,9 +518,24 @@ app.post('/api/auth/signup', async (req, res) => {
       stats: cleanStats,
       createdAt: new Date().toISOString(),
     };
+    user.emailVerified = false;
     await store.create(user);
+    let emailSent = false;
+    let devToken = null;
+    try {
+      const issued = await issueVerification(cleanEmail, cleanName);
+      emailSent = Boolean(issued.sent && issued.sent.sent);
+      if (issued.sent && issued.sent.devToken) devToken = issued.sent.devToken;
+    } catch (err) {
+      console.error('Verification email failed:', err.message);
+    }
     void trackEvent('signup', {});
-    return res.json({ ok: true, token: signToken(user.id, 0), user: publicUser(user) });
+    if (!mailConfigured() && process.env.NODE_ENV !== 'production') {
+      // Local dev without a mail provider: surface the token for the
+      // developer running the server (never sent in production).
+      return res.json({ ok: true, pendingVerification: true, emailSent, devMode: true, devToken: devToken || null, user: publicUser(user) });
+    }
+    return res.json({ ok: true, pendingVerification: true, emailSent, user: publicUser(user) });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -436,6 +559,12 @@ app.post('/api/auth/login', async (req, res) => {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       void trackEvent('login_failed', {});
       return res.status(401).json({ error: 'Invalid email/username or password' });
+    }
+    const verifiedRaw = record.emailVerified ?? record.email_verified;
+    const isVerified = verifiedRaw === undefined ? true : Boolean(Number(verifiedRaw));
+    if (!isVerified) {
+      void trackEvent('login_unverified', {});
+      return res.status(403).json({ error: 'Please verify your email first. Check your inbox for the verification link.', needsVerification: true });
     }
     void trackEvent('login', {});
     return res.json({ ok: true, token: signToken(record.id, tokenVersionOf(record)), user: publicUser(record) });
@@ -474,6 +603,8 @@ app.post('/api/auth/profile', async (req, res) => {
     const { name } = req.body || {};
     const cleanName = String(name || '').trim();
     if (cleanName.length < 2 || cleanName.length > 30) return res.status(400).json({ error: 'Name must be 2-30 characters' });
+    const blockedName = nameFilterError(cleanName);
+    if (blockedName) return res.status(400).json({ error: blockedName });
     const store = getStore();
     const existing = await store.byLogin(cleanName);
     if (existing && existing.id !== userId) return res.status(409).json({ error: 'That name is taken' });
@@ -523,6 +654,86 @@ app.post('/api/auth/delete', async (req, res) => {
     }
     await deleteUser(userId);
     return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ---- Leaderboard (public, accounts only; ranked by bots beaten) ----
+app.get('/api/leaderboard', async (req, res) => {
+  try {
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    const rows = await listLeaderboard(500);
+    const entries = rows.map((r) => {
+      let stats = r.stats ?? null;
+      if (typeof stats === 'string') { try { stats = JSON.parse(stats); } catch { stats = null; } }
+      const winsByBot = (stats && stats.winsByBot && typeof stats.winsByBot === 'object') ? stats.winsByBot : {};
+      const botsBeaten = Object.keys(winsByBot).length;
+      const wins = Object.values(winsByBot).reduce((a, b) => a + (Number(b) || 0), 0);
+      return {
+        id: r.id,
+        name: r.name,
+        botsBeaten,
+        wins,
+        gamesPlayed: Number(stats?.gamesPlayed) || 0,
+        winRate: stats?.gamesPlayed ? Math.round((Number(stats.gamesWon || 0) / Number(stats.gamesPlayed)) * 1000) / 10 : 0,
+        createdAt: r.createdAt || null,
+      };
+    }).filter((e) => e.gamesPlayed > 0);
+    entries.sort((a, b) => b.botsBeaten - a.botsBeaten || b.wins - a.wins || b.gamesPlayed - a.gamesPlayed || String(a.name).localeCompare(String(b.name)));
+    const top = entries.slice(0, limit);
+    const me = await resolveAuthUser(req).catch(() => null);
+    return res.json({ entries: top, total: entries.length, meId: me ? me.id : null });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/verify-email', async (req, res) => {
+  try {
+    const { email, token } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !token) return res.status(400).json({ error: 'Email and token are required' });
+    const record = await getStore().byLogin(cleanEmail);
+    if (!record) return res.status(400).json({ error: 'Invalid or expired verification link' });
+    const stored = await getVerification(cleanEmail);
+    if (!stored || !stored.token_hash) return res.status(400).json({ error: 'Invalid or expired verification link' });
+    const expiresAt = stored.expires_at || stored.expiresAt;
+    if (expiresAt && Date.now() > new Date(expiresAt).getTime()) {
+      await deleteVerification(cleanEmail);
+      return res.status(400).json({ error: 'This verification link has expired. Request a new one.' });
+    }
+    const candidate = hashToken(token);
+    const a = Buffer.from(candidate);
+    const b = Buffer.from(String(stored.token_hash));
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(400).json({ error: 'Invalid or expired verification link' });
+    }
+    await verifyEmail(cleanEmail);
+    const fresh = await getStore().byId(record.id);
+    void trackEvent('email_verified', {});
+    return res.json({ ok: true, token: signToken(record.id, tokenVersionOf(fresh || record)), user: publicUser(fresh || record) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/resend-verification', async (req, res) => {
+  try {
+    const { email } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail) return res.status(400).json({ error: 'Email required' });
+    const record = await getStore().byLogin(cleanEmail);
+    // Generic response regardless of account existence (no enumeration).
+    if (record) {
+      const verifiedRaw = record.emailVerified ?? record.email_verified;
+      const isVerified = verifiedRaw === undefined ? true : Boolean(Number(verifiedRaw));
+      if (!isVerified) {
+        try { await issueVerification(cleanEmail, record.name); } catch (err) { console.error('Resend verification failed:', err.message); }
+      }
+    }
+    void trackEvent('verification_resent', {});
+    return res.json({ ok: true, message: 'If that email needs verification, a new link is on its way.' });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

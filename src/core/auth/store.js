@@ -32,9 +32,11 @@ async function tursoQuery(sql, args = []) {
 }
 
 async function tursoEnsure() {
-  await tursoQuery('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, pass_hash TEXT, salt TEXT, stats TEXT, created_at TEXT, token_version INTEGER DEFAULT 0)');
-  // Migration for tables created before token_version existed (error ignored if present)
+  await tursoQuery('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, pass_hash TEXT, salt TEXT, stats TEXT, created_at TEXT, token_version INTEGER DEFAULT 0, email_verified INTEGER DEFAULT 1)');
+  // Migrations for tables created before these columns existed (ignored if present)
   try { await tursoQuery('ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0'); } catch {}
+  try { await tursoQuery('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 1'); } catch {}
+  await tursoQuery('CREATE TABLE IF NOT EXISTS email_verifications (email TEXT PRIMARY KEY, token_hash TEXT, expires_at TEXT, created_at TEXT)');
 }
 
 const tursoStore = {
@@ -50,8 +52,8 @@ const tursoStore = {
   },
   async create(user) {
     await tursoEnsure();
-    await tursoQuery('INSERT INTO users (id,name,email,pass_hash,salt,stats,created_at,token_version) VALUES (?,?,?,?,?,?,?,?)',
-      [user.id, user.name, user.email, user.passHash, user.salt, JSON.stringify(user.stats), user.createdAt, String(user.tokenVersion ?? 0)]);
+    await tursoQuery('INSERT INTO users (id,name,email,pass_hash,salt,stats,created_at,token_version,email_verified) VALUES (?,?,?,?,?,?,?,?,?)',
+      [user.id, user.name, user.email, user.passHash, user.salt, JSON.stringify(user.stats), user.createdAt, String(user.tokenVersion ?? 0), user.emailVerified === false ? '0' : '1']);
     return user;
   },
   async saveStats(id, stats) {
@@ -60,7 +62,12 @@ const tursoStore = {
   },
   async listUsers() {
     await tursoEnsure();
-    return tursoQuery('SELECT id, name, email, pass_hash, salt, stats, created_at FROM users ORDER BY created_at DESC', []);
+    return tursoQuery('SELECT id, name, email, pass_hash, salt, stats, created_at, token_version FROM users ORDER BY created_at DESC', []);
+  },
+  async listLeaderboard(limit = 50) {
+    await tursoEnsure();
+    const rows = await tursoQuery('SELECT id, name, stats, created_at FROM users ORDER BY created_at ASC', []);
+    return rows.map((r) => ({ id: r.id, name: r.name, stats: r.stats, createdAt: r.created_at })).slice(0, Math.max(1, Math.min(500, Number(limit) || 50)));
   },
   async deleteUser(id) {
     await tursoEnsure();
@@ -74,6 +81,26 @@ const tursoStore = {
     if (fields.name !== undefined) await tursoQuery('UPDATE users SET name = ? WHERE id = ?', [fields.name, id]);
     if (fields.passHash !== undefined) await tursoQuery('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?', [fields.passHash, fields.salt, id]);
     if (fields.tokenVersion !== undefined) await tursoQuery('UPDATE users SET token_version = ? WHERE id = ?', [String(fields.tokenVersion), id]);
+    if (fields.emailVerified !== undefined) await tursoQuery('UPDATE users SET email_verified = ? WHERE id = ?', [fields.emailVerified ? '1' : '0', id]);
+  },
+  async setVerification(email, tokenHash, expiresAt) {
+    await tursoEnsure();
+    await tursoQuery('INSERT INTO email_verifications (email, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at, created_at = excluded.created_at',
+      [String(email).toLowerCase(), tokenHash, expiresAt, new Date().toISOString()]);
+  },
+  async getVerification(email) {
+    await tursoEnsure();
+    const rows = await tursoQuery('SELECT email, token_hash, expires_at FROM email_verifications WHERE email = ? LIMIT 1', [String(email).toLowerCase()]);
+    return rows[0] || null;
+  },
+  async deleteVerification(email) {
+    await tursoEnsure();
+    await tursoQuery('DELETE FROM email_verifications WHERE email = ?', [String(email).toLowerCase()]);
+  },
+  async verifyEmail(email) {
+    await tursoEnsure();
+    await tursoQuery('UPDATE users SET email_verified = 1 WHERE lower(email) = lower(?)', [email]);
+    await tursoQuery('DELETE FROM email_verifications WHERE email = ?', [String(email).toLowerCase()]);
   },
 };
 
@@ -120,6 +147,10 @@ const blobStore = {
     await blobWriteUsers(users);
   },
   async listUsers() { return blobReadUsers(); },
+  async listLeaderboard(limit = 50) {
+    const users = await blobReadUsers();
+    return users.map((u) => ({ id: u.id, name: u.name, stats: u.stats, createdAt: u.createdAt })).slice(0, Math.max(1, Math.min(500, Number(limit) || 50)));
+  },
   async deleteUser(id) {
     const users = await blobReadUsers();
     const next = users.filter((u) => u.id !== id);
@@ -134,6 +165,33 @@ const blobStore = {
     if (fields.name !== undefined) u.name = fields.name;
     if (fields.passHash !== undefined) { u.passHash = fields.passHash; u.salt = fields.salt; }
     if (fields.tokenVersion !== undefined) u.tokenVersion = fields.tokenVersion;
+    if (fields.emailVerified !== undefined) u.emailVerified = !!fields.emailVerified;
+    await blobWriteUsers(users);
+  },
+  async setVerification(email, tokenHash, expiresAt) {
+    const users = await blobReadUsers();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (!u) throw new Error('User not found');
+    u._verification = { tokenHash, expiresAt, createdAt: new Date().toISOString() };
+    await blobWriteUsers(users);
+  },
+  async getVerification(email) {
+    const users = await blobReadUsers();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (!u || !u._verification) return null;
+    return { email: u.email, token_hash: u._verification.tokenHash, expires_at: u._verification.expiresAt };
+  },
+  async deleteVerification(email) {
+    const users = await blobReadUsers();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (u) { delete u._verification; await blobWriteUsers(users); }
+  },
+  async verifyEmail(email) {
+    const users = await blobReadUsers();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (!u) throw new Error('User not found');
+    u.emailVerified = true;
+    delete u._verification;
     await blobWriteUsers(users);
   },
 };
@@ -171,6 +229,10 @@ const localStore = {
     await localSave(users);
   },
   async listUsers() { return localLoad(); },
+  async listLeaderboard(limit = 50) {
+    const users = await localLoad();
+    return users.map((u) => ({ id: u.id, name: u.name, stats: u.stats, createdAt: u.createdAt })).slice(0, Math.max(1, Math.min(500, Number(limit) || 50)));
+  },
   async deleteUser(id) {
     const users = await localLoad();
     const next = users.filter((u) => u.id !== id);
@@ -185,6 +247,33 @@ const localStore = {
     if (fields.name !== undefined) u.name = fields.name;
     if (fields.passHash !== undefined) { u.passHash = fields.passHash; u.salt = fields.salt; }
     if (fields.tokenVersion !== undefined) u.tokenVersion = fields.tokenVersion;
+    if (fields.emailVerified !== undefined) u.emailVerified = !!fields.emailVerified;
+    await localSave(users);
+  },
+  async setVerification(email, tokenHash, expiresAt) {
+    const users = await localLoad();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (!u) throw new Error('User not found');
+    u._verification = { tokenHash, expiresAt, createdAt: new Date().toISOString() };
+    await localSave(users);
+  },
+  async getVerification(email) {
+    const users = await localLoad();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (!u || !u._verification) return null;
+    return { email: u.email, token_hash: u._verification.tokenHash, expires_at: u._verification.expiresAt };
+  },
+  async deleteVerification(email) {
+    const users = await localLoad();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (u) { delete u._verification; await localSave(users); }
+  },
+  async verifyEmail(email) {
+    const users = await localLoad();
+    const u = users.find((x) => String(x.email).toLowerCase() === String(email).toLowerCase());
+    if (!u) throw new Error('User not found');
+    u.emailVerified = true;
+    delete u._verification;
     await localSave(users);
   },
 };
@@ -202,5 +291,10 @@ export function storeKind() {
 }
 
 export async function listUsers() { return getStore().listUsers(); }
+export async function listLeaderboard(limit = 50) { return getStore().listLeaderboard(limit); }
+export async function setVerification(email, tokenHash, expiresAt) { return getStore().setVerification(email, tokenHash, expiresAt); }
+export async function getVerification(email) { return getStore().getVerification(email); }
+export async function deleteVerification(email) { return getStore().deleteVerification(email); }
+export async function verifyEmail(email) { return getStore().verifyEmail(email); }
 export async function deleteUser(id) { return getStore().deleteUser(id); }
 export async function updateUser(id, fields) { return getStore().updateUser(id, fields); }

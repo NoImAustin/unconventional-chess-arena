@@ -36,7 +36,8 @@
     <p class="updated">Last updated: December 2026 · Draft for review</p>
 
     <h2>What we collect</h2>
-    <p><strong>Accounts (optional).</strong> If you sign up, we store your display name, email address, and a salted hash of your password. Your password itself is never stored. If you delete your account, those records are removed.</p>
+    <p><strong>Accounts (optional).</strong> If you sign up, we store your display name, email address, and a salted hash of your password. Your password itself is never stored. A hashed, single-use email-verification token (valid 24 hours) is stored so we can confirm the address is yours; accounts must verify their email before they can log in. If you delete your account, those records are removed.</p>
+    <p><strong>Leaderboard.</strong> Signed-in players who have finished games appear on the public leaderboard with display name, bots beaten, wins, and games played. Email addresses are never shown there.</p>
     <p><strong>Game progress.</strong> Statistics such as games played, wins by bot, and unlocked achievements are saved to your account when you are signed in, or only in your browser when you play as a guest.</p>
     <p><strong>Feedback.</strong> Messages you send through the in-app feedback form, with the name and rating you choose to include.</p>
     <p><strong>Lightweight analytics.</strong> Counts of product events such as page views, games started, and signups. No advertising trackers are used.</p>
@@ -52,7 +53,7 @@
     <p>The site stores your login token, theme preference, board theme, and guest statistics in your browser's local storage. Clearing browser storage removes them. Guest statistics are not sent to the server.</p>
 
     <h2>Third parties</h2>
-    <p>Hosting and storage are provided by Vercel (hosting and blob storage) and Turso (database). Feedback, accounts, and analytics records are stored with these providers solely to operate the site.</p>
+    <p>Hosting and storage are provided by Vercel (hosting and blob storage) and Turso (database). Verification email is sent through the configured mail provider (Resend when configured). Feedback, accounts, and analytics records are stored with these providers solely to operate the site.</p>
 
     <h2>Your choices</h2>
     <ul>

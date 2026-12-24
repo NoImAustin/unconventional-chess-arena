@@ -114,7 +114,8 @@ export class BotBase {
     let legal = [];
     try { legal = game.moves({ verbose: true }) || []; } catch { legal = []; }
     legal = legal.filter((m) => m && m.san && !m.pass);
-    const legalBySan = new Map(legal.map((m) => [m.san, m]));
+    const legalBySan = new Map(legal.map((m) => [m.uci || m.san, m]));
+    for (const m of legal) if (!legalBySan.has(m.san)) legalBySan.set(m.san, m);
     let ranked = [];
     try { ranked = rankMoves(game.fen(), { depth }); } catch { ranked = []; }
     const out = [];

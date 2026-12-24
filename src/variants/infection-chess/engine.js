@@ -68,6 +68,15 @@ export default class InfectionChessEngine {
     return this._game.undo();
   }
 
+  serialize() {
+    return { fen: this._game.fen() };
+  }
+
+  restore(state) {
+    if (!state || !state.fen) return false;
+    return this._game.load(state.fen);
+  }
+
   reset() { this._game.reset(); }
 
   load(fen) { return this._game.load(fen); }

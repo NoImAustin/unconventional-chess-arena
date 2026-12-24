@@ -326,6 +326,32 @@ export default class SecretObjectivesEngine {
     return m;
   }
 
+  serialize() {
+    return {
+      fen: this._game.fen(),
+      board: this._board,
+      sideToMove: this._sideToMove,
+      objectives: this._objectives,
+      secrets: { w: [...this._secrets.w], b: [...this._secrets.b] },
+      track: this._track,
+      winner: this._winner,
+      winReason: this._winReason,
+    };
+  }
+
+  restore(state) {
+    if (!state) return false;
+    if (state.fen) this._game.load(state.fen);
+    if (state.board) this._board = state.board.map((row) => row.map((c) => (c ? { ...c } : null)));
+    this._sideToMove = state.sideToMove || this._sideToMove;
+    if (state.objectives) this._objectives = state.objectives;
+    if (state.secrets) this._secrets = { w: new Set(state.secrets.w || []), b: new Set(state.secrets.b || []) };
+    if (state.track) this._track = state.track;
+    this._winner = state.winner ?? null;
+    this._winReason = state.winReason ?? null;
+    return true;
+  }
+
   reset() { this._game.reset(); this._init(); }
 
   load(fen) {

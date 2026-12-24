@@ -73,6 +73,19 @@ export default class DoubleTroubleEngine {
     return m;
   }
 
+  serialize() {
+    return { fen: this._game.fen(), turn: this._turn, movesLeft: this._movesLeft };
+  }
+
+  restore(state) {
+    if (!state) return false;
+    if (state.fen) this._game.load(state.fen);
+    this._turn = state.turn || this._game.turn() || 'w';
+    this._movesLeft = state.movesLeft ?? 2;
+    this._syncInternalTurn();
+    return true;
+  }
+
   reset() {
     this._game.reset();
     this._turn = 'w';

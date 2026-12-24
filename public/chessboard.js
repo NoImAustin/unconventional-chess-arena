@@ -21,6 +21,7 @@ class Chessboard {
     this._onDragStart = options.onDragStart || (() => {});
     this._onDrop = options.onDrop || (() => {});
     this._onDragCancel = options.onDragCancel || null;
+    this._onPremoveCancel = options.onPremoveCancel || null;
     this._drag = null; // {from, startX, startY, dragging, ghost}
     this._suppressClick = false;
     this.flip = options.orientation === 'black';
@@ -86,6 +87,12 @@ class Chessboard {
           if (this._suppressClick) { this._suppressClick = false; return; }
           this.onSquareClick(squareId);
         });
+        el.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          if (this._onPremoveCancel) {
+            try { this._onPremoveCancel(); } catch {}
+          }
+        });
         el.addEventListener('pointerdown', (e) => this._onPointerDown(e, squareId));
         this.container.appendChild(el);
         this.squares.set(squareId, { el, imgEl, charEl });
@@ -109,12 +116,16 @@ class Chessboard {
     d._up = (ev) => this._onPointerUp(ev);
     d._cancel = () => this.cancelDrag();
     d._key = (ev) => { if (ev.key === 'Escape') this.cancelDrag(); };
-    // Right-click while holding a piece: put it back down (cancel the drag)
+    // Right-click while holding a piece: put it back down (cancel the drag).
+    // With no active drag in progress, right-click cancels a queued premove.
     d._ctx = (ev) => {
       ev.preventDefault();
       this._suppressClick = true;
       setTimeout(() => { this._suppressClick = false; }, 350);
       this.cancelDrag();
+      if (this._onPremoveCancel) {
+        try { this._onPremoveCancel(); } catch {}
+      }
     };
     window.addEventListener('pointermove', d._move);
     window.addEventListener('pointerup', d._up);

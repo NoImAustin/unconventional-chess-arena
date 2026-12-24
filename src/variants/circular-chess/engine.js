@@ -152,6 +152,20 @@ export default class CircularChessEngine {
   }
 
   undo() { return this._game.undo(); }
+
+  serialize() {
+    return { fen: this._game.fen(), sideToMove: this._sideToMove };
+  }
+
+  restore(state) {
+    if (!state) return false;
+    if (state.fen) this._game.load(state.fen);
+    this._board = this._game.board();
+    this._sideToMove = state.sideToMove || this._game.turn() || 'w';
+    this._syncInternalTurn();
+    return true;
+  }
+
   reset() { this._game.reset(); this._board = this._game.board(); }
   load(fen) { const ok = this._game.load(fen); if (ok) this._board = this._game.board(); return ok; }
 

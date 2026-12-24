@@ -12,8 +12,13 @@ import { v4 as uuidv4 } from 'uuid';
 import { promises as fs } from 'fs';
 import path from 'path';
 import ChessGame from './chess-engine/game.js';
+import { saveSessionSnapshot, loadSessionSnapshot, removeSessionSnapshot } from './game-sessions/store.js';
 
 const SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function safeFen(engine) {
+  try { return engine.fen(); } catch { return null; }
+}
 
 export class GameController {
   constructor({ botLoader, variantLoader } = {}) {
@@ -35,6 +40,14 @@ export class GameController {
     } else {
       const EngineClass = await this._variantLoader(variantId);
       engine = new EngineClass();
+    }
+
+    // Secret Queen (Endgame.ai rules): bot secretly picks one pawn before play.
+    if (variantId === 'secret-queen' && engine.chooseSecret) {
+      const botColor = playerColor === 'w' ? 'b' : 'w';
+      const botPawns = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((f) => `${f}${botColor === 'w' ? 2 : 7}`);
+      const pick = botPawns[Math.floor(Math.random() * botPawns.length)];
+      engine.chooseSecret(botColor, pick);
     }
 
     // Build bot (pass the bot's real metadata.json so UI info is complete)
@@ -63,6 +76,7 @@ export class GameController {
       botColor: playerColor === 'w' ? 'b' : 'w',
       engine,
       bot,
+
       history: [], // { san, player, timestamp, pass, undo, variantState }
       status: 'active', // active | over | resigned
       result: null, // 'win' | 'loss' | 'draw' | null (from player perspective)
@@ -74,21 +88,139 @@ export class GameController {
     };
 
     this._sessions.set(id, session);
+    await this._persist(session);
     return this._publicState(session);
   }
 
-  getSession(id) { return this._sessions.get(id); }
+  async getSession(id) {
+    const existing = this._sessions.get(id);
+    if (existing) return existing;
+    const snapshot = await loadSessionSnapshot(id);
+    if (!snapshot) return null;
+    try {
+      const session = await this._restoreSession(snapshot);
+      this._sessions.set(session.id, session);
+      return session;
+    } catch {
+      return null;
+    }
+  }
+
+  getSessionSync(id) { return this._sessions.get(id) || null; }
+
+  async _persist(session) {
+    await saveSessionSnapshot(session.id, this._snapshot(session));
+  }
+
+  _snapshot(session) {
+    const engine = session.engine;
+    let engineState = null;
+    try { engineState = engine.serialize ? engine.serialize() : null; } catch { engineState = null; }
+    return {
+      id: session.id,
+      userId: session.userId || null,
+      variantId: session.variantId,
+      botId: session.botId || null,
+      playerColor: session.playerColor,
+      botColor: session.botColor,
+      botConfig: session.bot && session.bot.getConfig ? session.bot.getConfig() : {},
+      history: session.history || [],
+      status: session.status,
+      result: session.result,
+      reason: session.reason,
+      createdAt: session.createdAt,
+      moveCount: session.moveCount || 0,
+      lastBotMoveSan: session.lastBotMoveSan || null,
+      captures: session.captures || { w: [], b: [] },
+      engineState,
+      fen: safeFen(engine),
+    };
+  }
+
+  async _restoreSession(snap) {
+    let engine;
+    if (snap.variantId === 'standard') {
+      engine = snap.engineState && snap.engineState.fen ? new ChessGame(snap.engineState.fen) : new ChessGame();
+    } else {
+      const EngineClass = await this._variantLoader(snap.variantId);
+      engine = snap.engineState && snap.engineState.fen ? new EngineClass(snap.engineState.fen) : new EngineClass();
+      if (engine.restore && snap.engineState) engine.restore(snap.engineState);
+      else if (engine.load && snap.fen) engine.load(snap.fen);
+    }
+    let bot = null;
+    if (snap.botId) {
+      const BotClass = await this._botLoader(snap.botId);
+      let metadata = { id: snap.botId };
+      try {
+        const metaPath = path.join(process.cwd(), 'src', 'bots', snap.botId, 'metadata.json');
+        metadata = JSON.parse(await fs.readFile(metaPath, 'utf8'));
+      } catch {}
+      bot = new BotClass(snap.botId, metadata);
+      await bot.init({ game: engine, color: snap.botColor, config: snap.botConfig || {} });
+      if (bot.restoreState && snap.botState) { try { bot.restoreState(snap.botState); } catch {} }
+    }
+    const session = {
+      id: snap.id,
+      userId: snap.userId || null,
+      variantId: snap.variantId,
+      botId: snap.botId || null,
+      playerColor: snap.playerColor,
+      botColor: snap.botColor,
+      engine,
+      bot,
+      history: snap.history || [],
+      status: snap.status || 'active',
+      result: snap.result ?? null,
+      reason: snap.reason ?? null,
+      createdAt: snap.createdAt || Date.now(),
+      moveCount: snap.moveCount || 0,
+      lastBotMoveSan: snap.lastBotMoveSan || null,
+      captures: snap.captures || { w: [], b: [] },
+    };
+    return session;
+  }
+
+  // Secret Queen: choose the player's hidden pawn. Bot selection is internal
+  // and happens on the engine, never through public state.
+  async chooseSecret(sessionId, color, square) {
+    const session = await this.getSession(sessionId);
+    if (!session) throw new Error('Session not found');
+    if (session.status !== 'active') throw new Error('Game not active');
+    const engine = session.engine;
+    if (!engine.chooseSecret) throw new Error('This variant has no secret selection');
+    if (color !== session.playerColor) throw new Error('You can only choose your own pawn');
+    if (!engine.chooseSecret(color, square)) throw new Error('Choose one of your pawns');
+    await this._persist(session);
+    return this._publicState(session);
+  }
 
   // ---- Move handling ----
 
   async playerMove(sessionId, san) {
-    const session = this._sessions.get(sessionId);
+    const session = await this.getSession(sessionId);
     if (!session) throw new Error('Session not found');
     if (session.status !== 'active') throw new Error('Game not active');
 
     const engine = session.engine;
     const color = session.playerColor;
     if (engine.turn() !== color) throw new Error('Not your turn');
+    if (engine.pendingChoiceFor && engine.pendingChoiceFor(color)) throw new Error('Choose your secret pawn first');
+
+    // Secret Queen: a move that would walk into the hidden queen is rejected
+    // by the engine and reveals the queen instead of being played.
+    if (typeof engine.attemptMove === 'function' && session.variantId === 'secret-queen') {
+      const attempted = engine.attemptMove(san);
+      if (!attempted) throw new Error('Illegal move');
+      if (attempted.rejected) {
+        await this._persist(session);
+        return this._publicState(session, {
+          secretReveal: attempted.revealedNow,
+          rejectedMove: attempted.move,
+          lastMove: null,
+        });
+      }
+      return this._applyMove(session, { san: attempted.san, player: color, ...attempted });
+    }
 
     const result = engine.move(san);
     if (!result) throw new Error('Illegal move');
@@ -101,7 +233,7 @@ export class GameController {
 // Handles async bots (Stockfish) and special actions (pass, undo).
 // 
   async botMove(sessionId) {
-    const session = this._sessions.get(sessionId);
+    const session = await this.getSession(sessionId);
     if (!session) throw new Error('Session not found');
     if (session.status !== 'active') throw new Error('Game not active');
     if (!session.bot) throw new Error('No bot in this game');
@@ -109,6 +241,7 @@ export class GameController {
     const engine = session.engine;
     const botColor = session.botColor;
     if (engine.turn() !== botColor) throw new Error('Not bot turn');
+    if (engine._pendingChoiceColor && engine._pendingChoiceColor()) throw new Error('Secret selection pending');
 
     // Some variants require a specific piece type (pawn alternator pass, etc.)
     let moveResult;
@@ -141,9 +274,30 @@ export class GameController {
       return this._applyMove(session, { san: fb0.san, player: botColor, forced: true, ...applied0 });
     }
 
+    // Secret Queen: route the bot through attemptMove so walking into the
+    // player's hidden queen correctly rejects (and reveals) instead of
+    // an illegal-move fallback. Retry once with a normal legal move.
+    if (session.variantId === 'secret-queen' && typeof engine.attemptMove === 'function') {
+      const attempted = engine.attemptMove(san);
+      if (attempted && attempted.rejected) {
+        await this._persist(session);
+        const legalAfterReveal = this._verboseMoves(engine);
+        const fb = legalAfterReveal.find((m) => !m.pass) || legalAfterReveal[0];
+        if (!fb) return this._endGame(session, 'draw', 'no-legal-moves');
+        const appliedFb = engine.move(fb.san);
+        if (!appliedFb) return this._endGame(session, 'draw', 'no-legal-moves');
+        const st = await this._applyMove(session, { san: fb.san, player: botColor, forced: true, ...appliedFb });
+        return { ...st, secretReveal: attempted.revealedNow, rejectedMove: attempted.move };
+      }
+      if (attempted) {
+        return this._applyMove(session, { san: attempted.san, player: botColor, ...attempted, ...(moveResult.metadata ? { metadata: moveResult.metadata } : {}) });
+      }
+      // attemptMove returned null (illegal) — fall through to fallback below.
+    }
+
     // Verify legality against verbose moves (objects with .san)
     let legalVerbose = this._verboseMoves(engine);
-    if (!legalVerbose.some((m) => m.san === san)) {
+    if (!legalVerbose.some((m) => m.san === san) && !legalVerbose.some((m) => m.uci === san)) {
       // Bot tried illegal move — force a legal one
       const fallback = legalVerbose.find((m) => !m.pass) || legalVerbose[0];
       if (!fallback) return this._endGame(session, 'draw', 'no-legal-moves');
@@ -195,7 +349,7 @@ export class GameController {
     return this.botMove(session.id);
   }
 
-  _applyMove(session, moveEntry) {
+  async _applyMove(session, moveEntry) {
     const engine = session.engine;
     const san = moveEntry.san;
     const color = moveEntry.player;
@@ -218,7 +372,11 @@ export class GameController {
       forced: !!moveEntry.forced,
       capture: !!moveEntry.captured,
       capturedPiece: moveEntry.captured || null,
-      variantState: engine.variantState ? engine.variantState() : null,
+      secretQueenMove: !!moveEntry.secretQueenMove,
+      secretRevealed: !!moveEntry.secretRevealed,
+      revealedNow: moveEntry.revealedNow || [],
+      capturedSecret: !!moveEntry.capturedSecret,
+      variantState: engine.variantState ? engine.variantState(session.playerColor) : null,
     });
     session.moveCount++;
     session.lastBotMoveSan = color === session.botColor ? san : null;
@@ -237,11 +395,12 @@ export class GameController {
     // Variant-specific: double trouble — if same side moves again, no turn switch
     // handled inside engine. For pawn alternator pass, engine already switched turn.
 
+    await this._persist(session);
     return this._publicState(session, { lastMove: moveEntry });
   }
 
   async resign(sessionId) {
-    const session = this._sessions.get(sessionId);
+    const session = await this.getSession(sessionId);
     if (!session) throw new Error('Session not found');
     return this._endGame(session, 'loss', 'resign');
   }
@@ -275,6 +434,7 @@ export class GameController {
       session.bot.onGameEnd({ result: result === 'win' ? 'win' : result === 'loss' ? 'loss' : 'draw', reason });
     }
 
+    await this._persist(session);
     return this._publicState(session, { gameOver: true, result, reason });
   }
 
@@ -304,8 +464,11 @@ export class GameController {
       captures: session.captures,
       legalMoves: moves.map((m) => m.san).filter(Boolean),
       verboseMoves: moves,
-      board: engine.board(),
-      variantState: engine.variantState ? engine.variantState() : null,
+      board: (session.variantId === 'secret-queen' && engine.publicBoard) ? engine.publicBoard(session.playerColor) : engine.board(),
+      variantState: engine.variantState ? engine.variantState(session.playerColor) : null,
+      secretQueenReplay: (session.variantId === 'secret-queen' && session.status === 'over' && engine.replayData)
+        ? engine.replayData()
+        : null,
       botUI: session.bot ? session.bot.getUIInfo() : null,
       botStats: session.bot ? session.bot.getStats() : null,
       lastBotMoveSan: session.lastBotMoveSan || null,
@@ -316,18 +479,20 @@ export class GameController {
   // ---- Bot configuration ----
 
   async configureBot(sessionId, config) {
-    const session = this._sessions.get(sessionId);
+    const session = await this.getSession(sessionId);
     if (!session || !session.bot) throw new Error('No bot');
     session.bot.configure(config);
+    await this._persist(session);
     return { ok: true, config: session.bot.getConfig() };
   }
 
-  disposeSession(sessionId) {
+  async disposeSession(sessionId) {
     const session = this._sessions.get(sessionId);
     if (session) {
       if (session.bot && session.bot.dispose) session.bot.dispose();
       this._sessions.delete(sessionId);
     }
+    await removeSessionSnapshot(sessionId);
   }
 
   _gc() {

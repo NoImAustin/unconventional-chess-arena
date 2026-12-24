@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Verify your email for Unconventional Chess Arena.">
+  <title>Verify your email — Unconventional Chess Arena</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    try {
+      var t = localStorage.getItem('uca_site_theme');
+      if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+      else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+    } catch (e) {}
+  </script>
+  <style>
+    .verify-wrap { max-width: 520px; margin: 0 auto; padding: 64px 20px 80px; text-align: center; }
+    .verify-wrap h1 { font-size: 30px; letter-spacing: -0.02em; margin-bottom: 12px; }
+    .verify-wrap p { color: var(--text-muted); line-height: 1.6; margin-bottom: 18px; }
+    .verify-status.ok { color: var(--success); }
+    .verify-status.error { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-brand" onclick="location.href='/index.html'">UNCONVENTIONAL<span class="brand-accent"> CHESS</span>ARENA</div>
+    <div class="nav-links"><a class="nav-link" href="/index.html">Home</a></div>
+  </nav>
+  <main class="verify-wrap">
+    <h1>Email verification</h1>
+    <p id="verify-message">Checking your link…</p>
+    <p><a href="/index.html">Go to Unconventional Chess Arena</a></p>
+  </main>
+  <script>
+    (async function () {
+      const params = new URLSearchParams(location.search);
+      const token = params.get('token');
+      const email = params.get('email');
+      const msg = document.getElementById('verify-message');
+      if (!token || !email) {
+        msg.textContent = 'This verification link is incomplete. Request a new one from the sign-up form.';
+        msg.className = 'verify-status error';
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, token }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Verification failed');
+        if (data.token) {
+          try { localStorage.setItem('uca_auth_token', data.token); } catch (e) {}
+        }
+        msg.textContent = 'Email verified. You can now log in and your stats will be saved.';
+        msg.className = 'verify-status ok';
+      } catch (err) {
+        msg.textContent = err.message + ' Request a new link from the sign-up form if this one expired.';
+        msg.className = 'verify-status error';
+      }
+    })();
+  </script>
+</body>
+</html>

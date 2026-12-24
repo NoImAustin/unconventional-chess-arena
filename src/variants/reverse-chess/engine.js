@@ -216,6 +216,17 @@ export default class ReverseChessEngine {
     return m;
   }
 
+  serialize() {
+    return { fen: this._game.fen(), kingCaptured: this._kingCaptured };
+  }
+
+  restore(state) {
+    if (!state) return false;
+    if (state.fen) this._game.load(state.fen);
+    this._kingCaptured = state.kingCaptured ?? null;
+    return true;
+  }
+
   reset() {
     this._game.reset();
     this._kingCaptured = null;

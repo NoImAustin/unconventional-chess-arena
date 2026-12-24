@@ -1,0 +1,22 @@
+{
+  "id": "secret-queen",
+  "name": "Secret Queen",
+  "description": "Normal chess with one hidden twist: each player secretly chooses one pawn that moves like a queen. Queen-only moves, checks, promotion-rank arrival, or an opponent walking into its hidden attack reveal it. Captured hidden queens stay secret until the game ends, when both identities are revealed for replay.",
+  "difficulty": "hard",
+  "category": "variant",
+  "icon": "queen",
+  "version": "1.0.0",
+  "tags": ["secret-queen", "hidden-queen", "variant"],
+  "rulesSummary": [
+    "Start from the normal chess position",
+    "Before moving, secretly choose one of your eight pawns",
+    "Your chosen pawn moves and captures like a queen, but looks like a pawn",
+    "A queen-only move, a check, or reaching the last rank reveals your queen",
+    "If the opponent tries to move into check from your hidden queen, that move is rejected and your queen is revealed",
+    "Capturing a still-hidden secret queen removes it like a pawn; its identity stays hidden until the game ends",
+    "At game end, both secret queens are revealed and the replay shows them from move one",
+    "Everything else is normal chess"
+  ],
+  "specialAbilities": ["Secret pawn selection", "Hidden queen movement and defense", "End-of-game reveal and replay"],
+  "configSchema": {}
+}

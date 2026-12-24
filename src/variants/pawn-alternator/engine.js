@@ -123,6 +123,26 @@ export default class PawnAlternatorEngine {
     return m;
   }
 
+  serialize() {
+    return {
+      fen: this._game.fen(),
+      sideToMove: this._sideToMove,
+      pawnRequired: { ...this._pawnRequired },
+      passes: { ...this._passes },
+      lastMoveWasPass: this._lastMoveWasPass,
+    };
+  }
+
+  restore(state) {
+    if (!state) return false;
+    if (state.fen) this._game.load(state.fen);
+    this._sideToMove = state.sideToMove || this._game.turn() || 'w';
+    if (state.pawnRequired) this._pawnRequired = { ...state.pawnRequired };
+    if (state.passes) this._passes = { ...state.passes };
+    this._lastMoveWasPass = !!state.lastMoveWasPass;
+    return true;
+  }
+
   reset() {
     this._game.reset();
     this._sideToMove = 'w';
