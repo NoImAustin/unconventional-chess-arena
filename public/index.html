@@ -41,37 +41,68 @@
       <!-- Home -->
       <section id="page-home" class="page">
         <div class="home-hero">
-          <h1>Play chess against<br><span class="gradient-text">unconventional bots</span></h1>
-          <p class="home-sub">A growing arena of strange, rule-bending opponents and unusual chess variants.</p>
-          <div class="home-cta">
-            <button class="btn btn-large btn-primary magnetic" id="enter-arena-btn" onclick="router.go('arena')">Enter the Arena</button>
+          <div class="hero-copy">
+            <p class="hero-kicker">32 bots · 7 variants · Standard chess, disturbed</p>
+            <h1>Play chess against <span class="accent-text">unconventional bots</span></h1>
+            <p class="home-sub">A growing arena of strange, rule-bending opponents and unusual chess variants.</p>
+            <div class="home-cta">
+              <button class="btn btn-large btn-primary magnetic" id="enter-arena-btn" onclick="router.go('arena')">Enter the Arena</button>
+              <button class="btn btn-large btn-outline" onclick="router.go('variants')">Variant Lab</button>
+            </div>
+            <div class="home-stats" id="home-stats"></div>
+            <p class="hero-note">No account needed to play. Sign in only to carry stats and achievements across devices.</p>
           </div>
-          <div class="home-stats" id="home-stats"></div>
           <figure class="hero-demo">
-            <div id="hero-board" aria-label="Chess position preview"></div>
-            <figcaption>An Italian Game position, the starting point for Antoine's and Justice's openings. Pick a bot in the Arena to play a full game.</figcaption>
+            <div class="hero-board-frame">
+              <div id="hero-board" aria-label="Chess position preview"></div>
+            </div>
+            <figcaption><span class="hero-caption-label">Specimen 01 — Italian Game</span><span>The starting point for Antoine’s and Justice’s openings.</span></figcaption>
           </figure>
         </div>
 
-        <div class="home-section">
-          <h2 class="section-title">Featured Bots</h2>
+        <div class="home-section home-featured-section">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Start here</p>
+              <h2 class="section-title">Featured Bots</h2>
+            </div>
+            <p class="section-note">Four distinct ways to lose beautifully — or learn something.</p>
+          </div>
           <div class="card-grid" id="home-featured-bots"></div>
         </div>
 
-        <div class="home-section">
-          <h2 class="section-title">Featured Variants</h2>
+        <div class="home-section home-variant-section">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Rules, rewritten</p>
+              <h2 class="section-title">Featured Variants</h2>
+            </div>
+            <p class="section-note">Start in the normal position. Then something changes.</p>
+          </div>
           <div class="card-grid" id="home-featured-variants"></div>
         </div>
 
         <div class="home-section">
-          <h2 class="section-title">Recently Added</h2>
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">New arrivals</p>
+              <h2 class="section-title">Recently Added</h2>
+            </div>
+          </div>
           <div class="card-grid" id="home-recent-bots"></div>
         </div>
 
         <div class="home-section home-about">
-          <h2 class="section-title">About the Arena</h2>
-          <p>Unconventional Chess Arena is a place to play chess against bots that break the rules in their own way. Blunderfish blunders on purpose. Pacifist will not checkmate until it captures everything. Knightmare moves only knights. Pawn Alternator forces a pawn move every other turn.</p>
-          <p>Accounts save your stats and achievements so they follow you across devices. Guest play always works, no account needed.</p>
+          <div class="about-layout">
+            <div>
+              <p class="section-kicker">How it works</p>
+              <h2 class="section-title">About the Arena</h2>
+            </div>
+            <div class="about-copy">
+              <p>Unconventional Chess Arena is a place to play chess against bots that break the rules in their own way. Blunderfish blunders on purpose. Pacifist will not checkmate until it captures everything. Knightmare moves only knights. Pawn Alternator forces a pawn move every other turn.</p>
+              <p>Accounts save your stats and achievements so they follow you across devices. Guest play always works, no account needed.</p>
+            </div>
+          </div>
         </div>
       </section>
 

@@ -9,6 +9,16 @@ function ready(fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQK2R w KQkq - 0 1') 
 }
 
 describe('Secret Queen variant', () => {
+  it('starts from the full 32-piece chess position', () => {
+    const e = new SecretQueenEngine();
+    const pieces = e.publicBoard('w').flat().filter(Boolean);
+    expect(pieces).toHaveLength(32);
+    expect(e.getPiece('f1')).toMatchObject({ type: 'b', color: 'w' });
+    expect(e.getPiece('g1')).toMatchObject({ type: 'n', color: 'w' });
+    expect(e.getPiece('f8')).toMatchObject({ type: 'b', color: 'b' });
+    expect(e.getPiece('g8')).toMatchObject({ type: 'n', color: 'b' });
+  });
+
   it('requires both sides to choose before moves are available', () => {
     const e = new SecretQueenEngine();
     expect(e._pendingChoiceColor()).toBe('w');
