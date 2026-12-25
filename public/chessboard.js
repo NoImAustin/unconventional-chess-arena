@@ -284,6 +284,13 @@ class Chessboard {
 
   setPremove(from, to) {
     this._premove = from ? { from, to } : null;
+    this._premoves = this._premove ? [this._premove] : [];
+    this._render();
+  }
+
+  setPremoves(premoves) {
+    this._premoves = Array.isArray(premoves) ? premoves.filter(Boolean) : [];
+    this._premove = this._premoves[this._premoves.length - 1] || null;
     this._render();
   }
 
@@ -350,7 +357,8 @@ class Chessboard {
       el.classList.toggle('legal', this.legalTargets.has(squareId));
       el.classList.toggle('check', inCheck.has(squareId));
       el.classList.toggle('last-move', !!(this.lastMove && (this.lastMove.from === squareId || this.lastMove.to === squareId)));
-      el.classList.toggle('premove', !!(this._premove && (this._premove.from === squareId || this._premove.to === squareId)));
+      const premoveSquares = new Set((this._premoves || []).flatMap((p) => [p.from, p.to]));
+      el.classList.toggle('premove', premoveSquares.has(squareId));
 
       const piece = this._pieceAt(squareId);
       const isPrivateMarker = this._privateMarkedSquare === squareId;

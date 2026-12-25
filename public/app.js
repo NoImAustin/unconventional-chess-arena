@@ -136,6 +136,9 @@ const router = {
         const card = document.createElement('article');
         const isHouse = b.category === 'house';
         card.className = 'card' + (isHouse ? ' house-card' : '');
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `View ${b.name}`);
         card.innerHTML = `
           <div class="card-top">
             ${iconFor(b.icon) ? `<div class="card-icon">${iconFor(b.icon)}</div>` : ''}
@@ -151,6 +154,9 @@ const router = {
         `;
         card.onclick = () => {
           router.go('bot-detail', { id: b.id });
+        };
+        card.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); router.go('bot-detail', { id: b.id }); }
         };
         grid.appendChild(card);
       });
@@ -993,6 +999,9 @@ function renderGrid(id, items, onClick) {
     const card = document.createElement('article');
     const isHouse = item.category === 'house';
     card.className = 'card' + (isHouse ? ' house-card' : '');
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `Open ${item.name}`);
     card.innerHTML = `
       <div class="card-top">
         ${iconFor(item.icon) ? `<div class="card-icon">${iconFor(item.icon)}</div>` : ''}
@@ -1006,6 +1015,9 @@ function renderGrid(id, items, onClick) {
       </div>
     `;
     card.onclick = () => onClick(item);
+    card.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(item); }
+    };
     grid.appendChild(card);
   });
 }
@@ -1022,7 +1034,7 @@ function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&
 // Hero demo board: a static Italian Game position rendered with the same
 // Chessboard component the game page uses (display only, no interaction).
 function renderHeroBoard() {
-  const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5';
+  const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQKBNR w KQkq - 0 5';
   const rows = { r: 'r', n: 'n', b: 'b', q: 'q', k: 'k', p: 'p' };
   const parseFen = (fen) => {
     const boardStr = fen.split(' ')[0];
@@ -1076,6 +1088,7 @@ async function initGame() {
   state.selectedSquare = null;
   state.legalTargets = new Set();
   state.premove = null;
+  state.premoves = [];
   state._premoveTargets = null;
   state.history = [];
   state.captures = { w: [], b: [] };
@@ -1133,6 +1146,9 @@ async function triggerBotMove() {
 }
 
 function applyGameState(st) {
+  // Preserve the client-side premove queue across server reconciliation;
+  // the server board is authoritative, premoves are only a preview layer.
+  const preservedPremoves = Array.isArray(state.premoves) ? [...state.premoves] : [];
   state.gameId = st.id;
   state.playerColor = st.playerColor;
   state.botId = st.botId;
@@ -1155,6 +1171,8 @@ function applyGameState(st) {
   state.history = st.history || [];
   state.captures = st.captures || { w: [], b: [] };
   state.lastBotMoveSan = st.lastBotMoveSan || null;
+  state.premoves = preservedPremoves;
+  state.premove = state.premoves[0] || null;
 }
 
 function isSecretQueenChoicePending() {
@@ -1288,7 +1306,8 @@ function renderBoard() {
       },
     });
   }
-  state.chessboard.setBoard(state.board);
+  state.chessboard.setBoard(displayBoardForPremoves());
+  if (typeof state.chessboard.setPremoves === 'function') state.chessboard.setPremoves(state.premoves || []);
   applyBoardTheme(state.boardTheme || 'classic');
   if (state.selectedSquare) {
     state.chessboard.setSelection(state.selectedSquare, Array.from(state.legalTargets));
@@ -1328,7 +1347,7 @@ function handleSquareClick(squareId, opts = {}) {
     return;
   }
 
-  const piece = pieceAt(squareId);
+  const piece = previewPieceAt(squareId);
 
   if (state.selectedSquare && state.legalTargets.has(squareId)) {
     attemptMove(state.selectedSquare, squareId);
@@ -1353,21 +1372,31 @@ function canPlayerMoveFrom(squareId) {
     const piece = pieceAt(squareId);
     return Boolean(piece && piece.type === 'p' && piece.color === state.playerColor);
   }
-  const piece = pieceAt(squareId);
+  const piece = previewPieceAt(squareId);
   if (!piece || piece.color !== state.playerColor) return false;
   // During the opponent's turn, dragging plots a premove (same as clicking).
   if (state.turn !== state.playerColor || state.thinking) return true;
   return state.verboseMoves.some((m) => m.from === squareId && !m.pass);
 }
 
+function previewPieceAt(squareId) {
+  const board = displayBoardForPremoves();
+  const pos = coordToPos(squareId);
+  return board[pos.r] ? board[pos.r][pos.f] : null;
+}
+
 // Pseudo-legal targets for premove plotting (ignores check; legality is
-// re-checked against the real position when the premove executes)
+// re-checked against the real position when the premove executes). Targets
+// are computed from the preview board so chained premoves can continue
+// from the square a prior premove moved the piece to.
 function pseudoTargets(fromSq) {
-  const piece = pieceAt(fromSq);
+  const previewBoard = displayBoardForPremoves();
+  const pos = coordToPos(fromSq);
+  const piece = previewBoard[pos.r] ? previewBoard[pos.r][pos.f] : null;
   const targets = new Set();
   if (!piece) return targets;
-  const { f, r } = coordToPos(fromSq);
-  const at = (ff, rr) => (ff < 0 || ff > 7 || rr < 0 || rr > 7) ? undefined : state.board[rr][ff];
+  const { f, r } = pos;
+  const at = (ff, rr) => (ff < 0 || ff > 7 || rr < 0 || rr > 7) ? undefined : previewBoard[rr][ff];
   const sqName = (ff, rr) => String.fromCharCode(97 + ff) + (8 - rr);
   const color = piece.color;
   const enemy = color === 'w' ? 'b' : 'w';
@@ -1407,21 +1436,66 @@ function pseudoTargets(fromSq) {
   return targets;
 }
 
+function cloneBoardCells(board) {
+  return (board || []).map((row) => row.map((cell) => (cell ? { ...cell } : null)));
+}
+
+function displayBoardForPremoves() {
+  let board = cloneBoardCells(state.board);
+  const queue = Array.isArray(state.premoves) ? state.premoves : [];
+  for (const premove of queue) {
+    const from = coordToPos(premove.from);
+    const to = coordToPos(premove.to);
+    const piece = board[from.r] && board[from.r][from.f];
+    if (!piece) continue;
+    board[from.r][from.f] = null;
+    board[to.r][to.f] = premove.promotion
+      ? { type: premove.promotion, color: piece.color, square: premove.to }
+      : { ...piece, square: premove.to };
+    if (premove.san && premove.san.includes('O-O-O')) {
+      board[from.r][3] = board[from.r][0];
+      if (board[from.r][3]) board[from.r][3] = { ...board[from.r][3], square: squareNameForPremove(3, from.r) };
+      board[from.r][0] = null;
+    } else if (premove.san && premove.san.includes('O-O')) {
+      board[from.r][5] = board[from.r][7];
+      if (board[from.r][5]) board[from.r][5] = { ...board[from.r][5], square: squareNameForPremove(5, from.r) };
+      board[from.r][7] = null;
+    }
+  }
+  return board;
+}
+
+function squareNameForPremove(file, rowFromTop) {
+  return String.fromCharCode(97 + file) + (8 - rowFromTop);
+}
+
+function premoveSquareSet() {
+  const squares = new Set();
+  for (const premove of state.premoves || []) {
+    squares.add(premove.from);
+    squares.add(premove.to);
+  }
+  return squares;
+}
+
 function setPremove(from, to) {
-  state.premove = { from, to };
+  if (!Array.isArray(state.premoves)) state.premoves = [];
+  if (state.premove && !state.premoves.length) state.premoves = [state.premove];
+  state.premoves.push({ from, to });
+  state.premove = state.premoves[state.premoves.length - 1] || null;
   state.selectedSquare = null;
   state._premoveTargets = null;
   renderBoard();
-  if (state.chessboard) state.chessboard.setPremove(from, to);
 }
 
 function clearPremove() {
   state.premove = null;
-  if (state.chessboard) state.chessboard.setPremove(null, null);
+  state.premoves = [];
+  if (state.chessboard) state.chessboard.setPremoves([]);
 }
 
 function cancelQueuedPremove() {
-  const hadPremove = !!state.premove;
+  const hadPremove = Array.isArray(state.premoves) && state.premoves.length > 0;
   const hadPlotting = !!state._premoveTargets;
   clearPremove();
   if (hadPlotting) {
@@ -1447,9 +1521,8 @@ function handlePremoveClick(squareId, fromDrag = false) {
     setPremove(state.selectedSquare, squareId);
     return;
   }
-  const piece = pieceAt(squareId);
+  const piece = previewPieceAt(squareId);
   if (piece && piece.color === state.playerColor) {
-    clearPremove();
     state.selectedSquare = squareId;
     state._premoveTargets = pseudoTargets(squareId);
     if (state.chessboard) state.chessboard.setSelection(squareId, [...state._premoveTargets]);
@@ -1462,9 +1535,10 @@ function handlePremoveClick(squareId, fromDrag = false) {
 }
 
 function tryExecutePremove() {
-  if (state.status !== 'active' || state.turn !== state.playerColor || state.thinking) return;
-  if (!state.premove) {
-    // Discard any half-plotted premove selection when the turn arrives
+  if (state.status !== 'active' || state.turn !== state.playerColor || state.thinking || state._executingPremove) return;
+  if (!Array.isArray(state.premoves) || !state.premoves.length) {
+    // Discard any half-plotted premove selection when the turn arrives. A
+    // queued premove that no longer resolves is discarded in the loop below.
     if (state._premoveTargets) {
       state._premoveTargets = null;
       state.selectedSquare = null;
@@ -1472,12 +1546,30 @@ function tryExecutePremove() {
     }
     return;
   }
-  const { from, to } = state.premove;
-  clearPremove();
-  const candidates = (state.verboseMoves || []).filter((m) => m.from === from && m.to === to && !m.pass);
-  if (!candidates.length) { notify('Premove no longer legal — discarded'); return; }
-  if (candidates.length > 1 || candidates[0].promotion) { showPromotionPicker(candidates); return; }
-  makePlayerMove(candidates[0].san);
+  const next = state.premoves[0];
+  const candidates = (state.verboseMoves || []).filter((m) => m.from === next.from && m.to === next.to && !m.pass);
+  if (!candidates.length) {
+    state.premoves.shift();
+    state.premove = state.premoves[0] || null;
+    notify('Premove no longer legal — discarded');
+    renderBoard();
+    return;
+  }
+  if (candidates.length > 1 || candidates[0].promotion) {
+    state._executingPremove = true;
+    showPromotionPicker(candidates);
+    state._executingPremove = false;
+    return;
+  }
+  state._executingPremove = true;
+  state.premoves.shift();
+  state.premove = state.premoves[0] || null;
+  makePlayerMove(candidates[0].san).finally(() => {
+    state._executingPremove = false;
+    if (state.status === 'active' && state.turn === state.playerColor && !state.thinking) {
+      tryExecutePremove();
+    }
+  });
 }
 
 function handleDrop(from, to) {
@@ -1538,7 +1630,14 @@ function showPromotionPicker(candidates) {
       <span>${PROMOTION_NAMES[pType] || pType}</span>`;
     btn.onclick = () => {
       hidePromotionPicker();
-      makePlayerMove(cand.san);
+      state._executingPremove = true;
+      const premoveIndex = (state.premoves || []).findIndex((p) => p.from === cand.from && p.to === cand.to);
+      if (premoveIndex >= 0) state.premoves.splice(premoveIndex, 1);
+      state.premove = (state.premoves || [])[0] || null;
+      makePlayerMove(cand.san).finally(() => {
+        state._executingPremove = false;
+        if (state.status === 'active' && state.turn === state.playerColor && !state.thinking) tryExecutePremove();
+      });
     };
     wrap.appendChild(btn);
   }

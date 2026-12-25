@@ -179,7 +179,6 @@ a:hover { text-decoration: underline; }
 }
 .card:hover { border-color: var(--text-muted); }
 .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.card.featured { border-color: var(--border); }
 
 .card-icon {
   font-size: 26px;
@@ -212,7 +211,6 @@ a:hover { text-decoration: underline; }
   border: none;
   letter-spacing: 0.01em;
 }
-.badge.featured { color: var(--accent); }
 
 /* Home: asymmetric editorial hero. The board is the product specimen;
    copy sits left, board right, with a hairline rule separating sections. */
@@ -241,7 +239,6 @@ a:hover { text-decoration: underline; }
   margin-bottom: 20px;
 }
 .accent-text { color: var(--accent); }
-.gradient-text { color: var(--accent); }
 .home-sub { font-size: 19px; color: var(--text-muted); max-width: 560px; margin: 0 0 28px; line-height: 1.55; }
 .home-cta { display: flex; gap: 12px; justify-content: flex-start; flex-wrap: wrap; margin-bottom: 22px; }
 .hero-note { color: var(--text-muted); font-size: 13.5px; line-height: 1.55; max-width: 480px; margin-top: 18px; }
@@ -389,8 +386,6 @@ a:hover { text-decoration: underline; }
 .bot-abilities ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .bot-abilities li { font-size: 14px; color: var(--text); padding-left: 18px; position: relative; }
 .bot-abilities li::before { content: '▹'; position: absolute; left: 0; color: var(--accent); font-size: 12px; }
-.bot-config { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border); }
-.bot-config h4 { font-size: 13px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
 .config-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
 .config-row label { font-size: 13px; color: var(--text-muted); flex: 0 1 150px; min-width: 0; }
 .config-row input {
@@ -514,7 +509,6 @@ a:hover { text-decoration: underline; }
 }
 
 .game-board-wrap { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.board-coords { display: none; }
 
 /* Real chessboard (chessboard.js) — responsive, sprite pieces, in-square coords */
 .chessboard {
@@ -980,7 +974,7 @@ a:hover { text-decoration: underline; }
   padding: 2px 5px;
   pointer-events: none;
 }
-.cb-square.secret-revealed-flash { box-shadow: inset 0 0 0 100px rgba(214,178,94,0.55); }
+
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

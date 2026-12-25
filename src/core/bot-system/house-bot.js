@@ -158,9 +158,10 @@ export async function playAtElo(game, cfg = {}) {
     };
   }
 
-  // Strong move: vary among near-best by personality-adjusted score,
-  // with Stockfish's choice mixed in when available.
-  const varietyCp = elo >= 3000 ? 15 : elo >= 2000 ? 25 : elo >= 1700 ? 50 : elo >= 1400 ? 80 : elo >= 1100 ? 120 : 200;
+  // Strong move: elite bots should take the engine/Stockfish choice almost
+  // always. Variety is only allowed among moves that lose almost nothing;
+  // the built-in depth-3 search is a fallback, not Luke's primary brain.
+  const varietyCp = elo >= 3000 ? 5 : elo >= 2000 ? 15 : elo >= 1700 ? 35 : elo >= 1400 ? 60 : elo >= 1100 ? 100 : 180;
   let chosen = BotBase.pickTop(adjusted.map((m) => ({ ...m, score: m.adjusted })), { withinCp: varietyCp });
   let source = 'search';
   if (!chosen) chosen = adjusted[0];
@@ -181,15 +182,17 @@ export async function playAtElo(game, cfg = {}) {
 
   if (cfg.stockfishDepth > 0) {
     try {
+      const timeoutMs = elo >= 3000 ? 12000 : 8000;
       const uci = await stockfishBestMove(game.fen(), {
         depth: cfg.stockfishDepth,
         skillLevel: cfg.skillLevel,
-        timeoutMs: 4000,
+        timeoutMs,
       });
       if (uci && game.uciToSan) {
         const san = game.uciToSan(uci);
         const found = san ? ranked.find((m) => m.san === san) : null;
-        if (found && Math.random() < 0.5) { chosen = found; source = 'stockfish'; }
+        const eliteTake = elo >= 3000;
+        if (found && (eliteTake || Math.random() < 0.5)) { chosen = found; source = 'stockfish'; }
       }
     } catch { /* fall back to search pick */ }
   }

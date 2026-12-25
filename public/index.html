@@ -115,23 +115,23 @@
 
         <div class="arena-controls">
           <div class="control-group">
-            <label class="control-label">Category</label>
+            <label class="control-label" for="arena-filter-category">Category</label>
             <select id="arena-filter-category" class="control-select">
               <option value="all">All Categories</option>
             </select>
           </div>
           <div class="control-group">
-            <label class="control-label">Difficulty</label>
+            <label class="control-label" for="arena-filter-difficulty">Difficulty</label>
             <select id="arena-filter-difficulty" class="control-select">
               <option value="all">All Difficulties</option>
             </select>
           </div>
           <div class="control-group control-search">
-            <label class="control-label">Search</label>
+            <label class="control-label" for="arena-search">Search</label>
             <input type="text" id="arena-search" class="control-input" placeholder="Search bots...">
           </div>
           <div class="control-group">
-            <label class="control-label">Sort</label>
+            <label class="control-label" for="arena-sort">Sort</label>
             <select id="arena-sort" class="control-select">
               <option value="name">Name</option>
               <option value="difficulty">Difficulty</option>
@@ -164,7 +164,7 @@
 
         <div class="arena-controls" style="margin-bottom: 24px;">
           <div class="control-group" style="min-width: 200px;">
-            <label class="control-label">View</label>
+            <label class="control-label" for="ach-view">View</label>
             <select id="ach-view" class="control-select">
               <option value="stats">My Stats</option>
               <option value="leaderboard">Leaderboard</option>
@@ -275,7 +275,7 @@
         <a href="privacy.html">Privacy Policy</a>
         <a href="terms.html">Terms of Service</a>
       </span>
-      <span class="footer-hint">32 bots · 6 variants</span>
+      <span class="footer-hint">32 bots · 7 variants</span>
     </footer>
   </div>
 
@@ -328,16 +328,16 @@
       <div id="auth-account-view" style="display:none">
         <div id="account-info" class="auth-benefits"></div>
         <div class="config-row">
-          <label>Display name</label>
+          <label for="account-new-name">Display name</label>
           <input type="text" id="account-new-name" maxlength="30">
           <button type="button" onclick="app.changeName()">Save</button>
         </div>
         <div class="config-row">
-          <label>Current password</label>
+          <label for="account-current-password">Current password</label>
           <input type="password" id="account-current-password" placeholder="Your current password">
         </div>
         <div class="config-row">
-          <label>New password</label>
+          <label for="account-new-password">New password</label>
           <input type="password" id="account-new-password" placeholder="6+ characters">
           <button type="button" onclick="app.changePassword()">Change</button>
         </div>
@@ -372,6 +372,7 @@
         <button class="btn btn-outline settings-close" onclick="app.closeOpponentPicker()" aria-label="Close">✕</button>
       </div>
       <p class="settings-note" style="margin-top:0">Who do you want to face in this variant? Difficulty is shown on each bot.</p>
+      <label class="visually-hidden" for="opponent-search">Search bots</label>
       <input type="text" id="opponent-search" class="control-input opponent-search" placeholder="Search bots…">
       <div class="opponent-list" id="opponent-list"></div>
     </div>
@@ -426,7 +427,9 @@
             <button type="button" data-star="4" onclick="app.setRating(4)">★</button>
             <button type="button" data-star="5" onclick="app.setRating(5)">★</button>
           </div>
+          <label class="visually-hidden" for="feedback-name">Your name (optional)</label>
           <input type="text" id="feedback-name" class="control-input feedback-input" placeholder="Your name (optional)" maxlength="80">
+          <label class="visually-hidden" for="feedback-message">Feedback</label>
           <textarea id="feedback-message" class="control-input feedback-input feedback-textarea" placeholder="Tell us what's good, what's broken, or what you'd love added…" required maxlength="2000" rows="4"></textarea>
           <button type="submit" class="btn btn-primary feedback-submit">Send feedback</button>
           <p id="feedback-status" class="feedback-status"></p>
