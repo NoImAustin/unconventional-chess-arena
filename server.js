@@ -679,7 +679,7 @@ app.get('/api/leaderboard', async (req, res) => {
         winRate: stats?.gamesPlayed ? Math.round((Number(stats.gamesWon || 0) / Number(stats.gamesPlayed)) * 1000) / 10 : 0,
         createdAt: r.createdAt || null,
       };
-    }).filter((e) => e.gamesPlayed > 0);
+    }).filter((e) => e.gamesPlayed > 0 && !/\b(qa|test|tester|secprobe|browserqa|probe)\b/i.test(String(e.name || '')));
     entries.sort((a, b) => b.botsBeaten - a.botsBeaten || b.wins - a.wins || b.gamesPlayed - a.gamesPlayed || String(a.name).localeCompare(String(b.name)));
     const top = entries.slice(0, limit);
     const me = await resolveAuthUser(req).catch(() => null);

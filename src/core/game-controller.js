@@ -243,6 +243,15 @@ export class GameController {
     if (engine.turn() !== botColor) throw new Error('Not bot turn');
     if (engine._pendingChoiceColor && engine._pendingChoiceColor()) throw new Error('Secret selection pending');
 
+    // Human-like thinking time: pause before the bot's move lands so it
+    // never feels instantaneous. Delay scales with position complexity
+    // (legal-move count, captures/checks available) with a floor, and
+    // the *remaining* time is awaited after selection so fast searches
+    // still feel deliberate while slow searches (Luke/Stockfish) don't
+    // get double-delayed.
+    const thinkStartedAt = Date.now();
+    const thinkDelayMs = this._botThinkDelay(session, engine);
+
     // Some variants require a specific piece type (pawn alternator pass, etc.)
     let moveResult;
     const select = session.bot.selectMove(engine);
@@ -255,6 +264,7 @@ export class GameController {
     // Special: pass (pawn alternator when no pawn move available)
     if (moveResult && moveResult.pass) {
       const applied = engine.move(null);
+      await this._waitForThinkTime(thinkStartedAt, thinkDelayMs);
       return this._applyMove(session, { san: null, player: botColor, pass: true, ...(applied || {}), ...moveResult });
     }
 
@@ -271,6 +281,7 @@ export class GameController {
       if (!fb0) return this._endGame(session, 'draw', 'no-legal-moves');
       const applied0 = engine.move(fb0.san);
       if (!applied0) return this._endGame(session, 'draw', 'no-legal-moves');
+      await this._waitForThinkTime(thinkStartedAt, thinkDelayMs);
       return this._applyMove(session, { san: fb0.san, player: botColor, forced: true, ...applied0 });
     }
 
@@ -286,10 +297,12 @@ export class GameController {
         if (!fb) return this._endGame(session, 'draw', 'no-legal-moves');
         const appliedFb = engine.move(fb.san);
         if (!appliedFb) return this._endGame(session, 'draw', 'no-legal-moves');
+        await this._waitForThinkTime(thinkStartedAt, thinkDelayMs);
         const st = await this._applyMove(session, { san: fb.san, player: botColor, forced: true, ...appliedFb });
         return { ...st, secretReveal: attempted.revealedNow, rejectedMove: attempted.move };
       }
       if (attempted) {
+        await this._waitForThinkTime(thinkStartedAt, thinkDelayMs);
         return this._applyMove(session, { san: attempted.san, player: botColor, ...attempted, ...(moveResult.metadata ? { metadata: moveResult.metadata } : {}) });
       }
       // attemptMove returned null (illegal) — fall through to fallback below.
@@ -304,13 +317,45 @@ export class GameController {
       san = fallback.san;
       const applied = engine.move(san);
       if (!applied) return this._endGame(session, 'draw', 'no-legal-moves');
+      await this._waitForThinkTime(thinkStartedAt, thinkDelayMs);
       return this._applyMove(session, { san, player: botColor, forced: true, ...applied });
     }
 
     // Actually apply the bot's move to the engine (was missing — bot never moved)
     const applied = engine.move(san);
     if (!applied) throw new Error('Bot move failed to apply: ' + san);
+    await this._waitForThinkTime(thinkStartedAt, thinkDelayMs);
     return this._applyMove(session, { san, player: botColor, ...applied, ...(moveResult.metadata ? { metadata: moveResult.metadata } : {}) });
+  }
+
+  _botThinkDelay(session, engine) {
+    // Base temperament by bot id: blitz-y bots reply quicker, deliberative
+    // bots take longer. Unknown bots get the default.
+    const TEMPERAMENT = {
+      pip: 250, nova: 400, blunderfish: 500, 'chaos-engine': 350,
+      luke: 900, antoine: 700, justice: 800, austin: 650,
+    };
+    let base = TEMPERAMENT[session.botId] ?? 550;
+    try {
+      const cfg = session.bot && session.bot.getConfig ? session.bot.getConfig() : {};
+      if (Number.isFinite(Number(cfg.thinkDelayMs))) base = Number(cfg.thinkDelayMs);
+    } catch {}
+    let complexity = 0;
+    try {
+      const legal = this._verboseMoves(engine).filter((m) => !m.pass);
+      complexity += Math.min(legal.length, 40) * 8; // ~0-320ms for branching factor
+      if (legal.some((m) => m.captured)) complexity += 180;
+      if (legal.some((m) => m.san && (m.san.includes('+') || m.san.includes('#')))) complexity += 220;
+      if (engine.inCheck && engine.inCheck()) complexity += 350;
+    } catch {}
+    // Random jitter so consecutive replies don't feel metronomic.
+    const jitter = Math.round((Math.random() - 0.3) * 300);
+    return Math.max(350, Math.min(2500, base + complexity + jitter));
+  }
+
+  async _waitForThinkTime(startedAt, targetMs) {
+    const remaining = targetMs - (Date.now() - startedAt);
+    if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
   }
 
   // Verbose move objects ({san, from, to, captured, ...}) for any engine.
