@@ -13,6 +13,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import ChessGame from './chess-engine/game.js';
 import { saveSessionSnapshot, loadSessionSnapshot, removeSessionSnapshot } from './game-sessions/store.js';
+import { rankMoves } from './bot-system/engine.js';
 
 const SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -30,7 +31,7 @@ export class GameController {
 
   // ---- Session lifecycle ----
 
-  async createSession({ variantId = 'standard', botId, playerColor = 'w', botConfig = {}, userId = null } = {}) {
+  async createSession({ variantId = 'standard', botId, playerColor = 'w', botConfig = {}, userId = null, mystery = false } = {}) {
     const id = uuidv4();
 
     // Build engine
@@ -85,6 +86,7 @@ export class GameController {
       moveCount: 0,
       lastBotMoveSan: null,
       captures: { w: [], b: [] },
+      mystery: !!mystery, // Mystery Opponent: real botId stays server-side until game over
     };
 
     this._sessions.set(id, session);
@@ -132,6 +134,7 @@ export class GameController {
       moveCount: session.moveCount || 0,
       lastBotMoveSan: session.lastBotMoveSan || null,
       captures: session.captures || { w: [], b: [] },
+      mystery: !!session.mystery,
       engineState,
       fen: safeFen(engine),
     };
@@ -176,6 +179,7 @@ export class GameController {
       moveCount: snap.moveCount || 0,
       lastBotMoveSan: snap.lastBotMoveSan || null,
       captures: snap.captures || { w: [], b: [] },
+      mystery: !!snap.mystery,
     };
     return session;
   }
@@ -332,8 +336,8 @@ export class GameController {
     // Base temperament by bot id: blitz-y bots reply quicker, deliberative
     // bots take longer. Unknown bots get the default.
     const TEMPERAMENT = {
-      pip: 250, nova: 400, blunderfish: 500, 'chaos-engine': 350,
-      luke: 900, antoine: 700, justice: 800, austin: 650,
+      pip: 250, milo: 320, nova: 400, blunderfish: 500, 'chaos-engine': 350,
+      luke: 900, rex: 760, antoine: 700, justice: 800, austin: 650, vera: 620,
     };
     let base = TEMPERAMENT[session.botId] ?? 550;
     try {
@@ -483,6 +487,56 @@ export class GameController {
     return this._publicState(session, { gameOver: true, result, reason });
   }
 
+  // ---- Game Review Coach (standard chess replay analysis) ----
+  async reviewSession(sessionId) {
+    const session = await this.getSession(sessionId);
+    if (!session) throw new Error('Session not found');
+    if (session.variantId !== 'standard') {
+      return { supported: false, note: 'The Coach currently reviews standard chess games only.', turningPoints: [], accuracy: null };
+    }
+    const game = new ChessGame();
+    const turningPoints = [];
+    let playerMoves = 0;
+    let goodMoves = 0;
+    const hist = session.history || [];
+    for (let i = 0; i < hist.length; i++) {
+      const entry = hist[i];
+      if (!entry || entry.pass || !entry.san) continue;
+      const mover = entry.player || game.turn();
+      const fenBefore = game.fen();
+      const clean = String(entry.san).replace(/[+#]$/, '');
+      if (mover === session.playerColor) {
+        playerMoves++;
+        try {
+          const ranked = rankMoves(fenBefore, { depth: 2 });
+          const found = ranked.find((m) => String(m.san).replace(/[+#]$/, '') === clean);
+          if (ranked.length && found) {
+            const lossCp = Math.max(0, Math.round(ranked[0].score - found.score));
+            if (lossCp < 50) goodMoves++;
+            if (lossCp >= 80) {
+              turningPoints.push({
+                moveNumber: Math.floor(i / 2) + 1,
+                san: entry.san,
+                bestSan: ranked[0].san,
+                lossCp,
+                label: lossCp >= 300 ? 'Blunder' : lossCp >= 150 ? 'Mistake' : 'Inaccuracy',
+              });
+            }
+          }
+        } catch { /* coach is best-effort */ }
+      }
+      if (!game.move(entry.san)) break;
+    }
+    turningPoints.sort((a, b) => b.lossCp - a.lossCp);
+    return {
+      supported: true,
+      accuracy: playerMoves ? Math.round((goodMoves / playerMoves) * 100) : null,
+      playerMoves,
+      goodMoves,
+      turningPoints: turningPoints.slice(0, 4),
+    };
+  }
+
   // ---- Public state (what the frontend sees) ----
 
   _publicState(session, extra = {}) {
@@ -490,10 +544,13 @@ export class GameController {
     const moves = this._verboseMoves(engine);
     const legalTargetSquares = (sq) => engine.legalTargetSquares ? engine.legalTargetSquares(sq) : [];
 
+    const hideBot = session.mystery && session.status !== 'over';
     return {
       id: session.id,
       variantId: session.variantId,
-      botId: session.botId,
+      botId: hideBot ? null : session.botId,
+      mystery: !!session.mystery,
+      revealedBotId: session.mystery && session.status === 'over' ? session.botId : null,
       playerColor: session.playerColor,
       botColor: session.botColor,
       turn: engine.turn(),
@@ -514,8 +571,10 @@ export class GameController {
       secretQueenReplay: (session.variantId === 'secret-queen' && session.status === 'over' && engine.replayData)
         ? engine.replayData()
         : null,
-      botUI: session.bot ? session.bot.getUIInfo() : null,
-      botStats: session.bot ? session.bot.getStats() : null,
+      botUI: hideBot
+        ? { id: 'mystery', name: 'Mystery Opponent', description: 'Identity hidden until the game ends. Read the moves, not the nameplate.', difficulty: 'unknown', category: 'mystery', icon: 'mind', specialAbilities: [], tags: ['mystery'] }
+        : (session.bot ? session.bot.getUIInfo() : null),
+      botStats: hideBot ? null : (session.bot ? session.bot.getStats() : null),
       lastBotMoveSan: session.lastBotMoveSan || null,
       ...extra,
     };

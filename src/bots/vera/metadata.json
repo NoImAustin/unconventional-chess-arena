@@ -1,0 +1,14 @@
+{
+  "id": "vera",
+  "name": "Vera",
+  "description": "A calm 1600-Elo positional player. Vera builds small advantages, castles early, and rarely gives you anything free.",
+  "difficulty": "intermediate",
+  "category": "house",
+  "icon": "shield",
+  "elo": 1600,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Solid Caro-Kann defence", "Patient squeeze"],
+  "configSchema": {}
+}

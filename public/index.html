@@ -42,7 +42,7 @@
       <section id="page-home" class="page">
         <div class="home-hero">
           <div class="hero-copy">
-            <p class="hero-kicker">32 bots · 7 variants · Standard chess, disturbed</p>
+            <p class="hero-kicker">35 bots · 7 variants · Standard chess, disturbed</p>
             <h1>Play chess against <span class="accent-text">unconventional bots</span></h1>
             <p class="home-sub">A growing arena of strange, rule-bending opponents and unusual chess variants.</p>
             <div class="home-cta">
@@ -92,6 +92,37 @@
           <div class="card-grid" id="home-recent-bots"></div>
         </div>
 
+        <div class="home-section">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">One a day</p>
+              <h2 class="section-title">Daily Puzzle</h2>
+            </div>
+            <p class="section-note" id="puzzle-streak-note">A new position every day. Solve it to keep your streak alive.</p>
+          </div>
+          <div class="puzzle-layout">
+            <div class="hero-board-frame puzzle-board-frame"><div id="puzzle-board" aria-label="Daily puzzle board"></div></div>
+            <div class="puzzle-side">
+              <h3 id="puzzle-title">Loading puzzle…</h3>
+              <p id="puzzle-goal" class="settings-note"></p>
+              <p id="puzzle-hint" class="settings-note"></p>
+              <p id="puzzle-status" role="status"></p>
+              <button class="btn btn-outline" id="puzzle-hint-btn" onclick="app.showPuzzleHint()">Show hint</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-section" id="recent-games-section">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Your history</p>
+              <h2 class="section-title">Recent Games</h2>
+            </div>
+            <p class="section-note">Finished games saved on this device. Open one to review the final position and moves.</p>
+          </div>
+          <div id="recent-games-list"><p class="settings-note">No finished games yet. Play one and it will appear here.</p></div>
+        </div>
+
         <div class="home-section home-about">
           <div class="about-layout">
             <div>
@@ -111,6 +142,23 @@
         <div class="arena-header">
           <h2>Bot Arena</h2>
           <p class="arena-sub">Choose your opponent.</p>
+        </div>
+
+        <div class="feature-strip" id="mystery-strip">
+          <div>
+            <h3>Mystery Opponent</h3>
+            <p>A random bot, identity hidden until the game ends. Guess who you are facing before the reveal.</p>
+          </div>
+          <button class="btn btn-primary" onclick="app.startMystery()">Play Mystery Opponent</button>
+        </div>
+
+        <div class="feature-strip" id="boss-rush-strip">
+          <div style="flex:1;min-width:240px">
+            <h3>Boss Rush Ladder</h3>
+            <p>Beat the house bots in order — Pip first, Luke last. Progress saves on this device.</p>
+            <div id="boss-rush-steps" class="boss-rush-steps"></div>
+          </div>
+          <button class="btn btn-outline" id="boss-rush-btn" onclick="app.startBossRush()">Start Boss Rush</button>
         </div>
 
         <div class="arena-controls">
@@ -207,7 +255,19 @@
           <div class="game-sidebar" id="game-sidebar">
             <div class="moves-panel">
               <h3>Move History</h3>
+              <div id="mystery-guess" style="display:none;margin-bottom:12px">
+                <label class="control-label" for="mystery-guess-select">Who do you think this is?</label>
+                <select id="mystery-guess-select" class="control-select" style="width:100%">
+                  <option value="">Make your guess…</option>
+                </select>
+                <p id="mystery-guess-result" class="settings-note" style="margin-top:6px"></p>
+              </div>
               <div class="moves-list" id="moves-list"></div>
+              <div id="coach-panel" style="display:none;margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
+                <h3>Game Review Coach</h3>
+                <button class="btn btn-outline" id="coach-btn" onclick="app.loadCoach()">Review this game</button>
+                <div id="coach-result" class="settings-note" style="margin-top:8px"></div>
+              </div>
             </div>
           </div>
 

@@ -44,6 +44,8 @@ import {
 } from './src/core/variant-system/registry.js';
 
 import { GameController } from './src/core/game-controller.js';
+import ChessGame from './src/core/chess-engine/game.js';
+import { puzzleForDate, getPuzzleByDateKey, puzzleDateKey } from './src/core/puzzles.js';
 
 const require = createRequire(import.meta.url);
 const app = express();
@@ -192,11 +194,70 @@ app.get('/api/variants', async (_req, res) => {
   }
 });
 
+// ---- Daily Puzzle + Game Review Coach ----
+app.get('/api/daily-puzzle', async (req, res) => {
+  try {
+    const dateKey = typeof req.query.date === 'string' ? req.query.date : puzzleDateKey(new Date());
+    const puzzle = getPuzzleByDateKey(dateKey) || puzzleForDate(new Date());
+    const game = new ChessGame(puzzle.fen);
+    res.json({
+      id: puzzle.id,
+      title: puzzle.title,
+      hint: puzzle.hint,
+      goal: puzzle.goal,
+      fen: puzzle.fen,
+      board: game.board(),
+      turn: game.turn(),
+      legalMoves: game.moves(),
+      verboseMoves: game.moves({ verbose: true }),
+      dateKey: puzzle.dateKey,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/daily-puzzle/check', async (req, res) => {
+  try {
+    const { dateKey, from, to } = req.body || {};
+    const puzzle = getPuzzleByDateKey(dateKey || puzzleDateKey(new Date())) || puzzleForDate(new Date());
+    const game = new ChessGame(puzzle.fen);
+    const core = (s) => String(s || '').replace(/[+#]$/, '');
+    const verbose = game.moves({ verbose: true });
+    const candidates = verbose.filter((m) => m.from === from && m.to === to);
+    const correct = candidates.some((m) => core(m.san) === core(puzzle.solution));
+    res.json({ correct, solution: correct ? puzzle.solution : null, title: puzzle.title });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.get('/api/game/:id/review', async (req, res) => {
+  try {
+    const session = await controller.getSession(req.params.id);
+    if (!session) return res.status(404).json({ error: 'Game not found' });
+    if (!(await checkGameBinding(req, res, session))) return;
+    const review = await controller.reviewSession(req.params.id);
+    res.json(review);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/game/create', async (req, res) => {
   try {
-    const { variantId = 'standard', botId, playerColor = 'w', botConfig = {} } = req.body || {};
+    const { variantId = 'standard', playerColor = 'w', botConfig = {} } = req.body || {};
+    let { botId, mystery = false } = req.body || {};
+    // Mystery Opponent: server picks the real bot; client never sees it until game over.
+    if (mystery || botId === 'mystery') {
+      const all = await getBots(true);
+      const pick = all[Math.floor(Math.random() * all.length)];
+      if (!pick) throw new Error('No bots available');
+      botId = pick.id;
+      mystery = true;
+    }
     const userId = await optionalAuthUserId(req);
-    const state = await controller.createSession({ variantId, botId, playerColor, botConfig, userId: userId || undefined });
+    const state = await controller.createSession({ variantId, botId, playerColor, botConfig, userId: userId || undefined, mystery });
     res.json(state);
   } catch (err) {
     res.status(400).json({ error: err.message });

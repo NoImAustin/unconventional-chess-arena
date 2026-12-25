@@ -1,0 +1,14 @@
+{
+  "id": "rex",
+  "name": "Rex",
+  "description": "A sharp 2400-Elo tactician who plays the Evans Gambit and the Najdorf like he invented them. Rex does not blunder into your attacks; he starts his own.",
+  "difficulty": "advanced",
+  "category": "house",
+  "icon": "crown",
+  "elo": 2400,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Evans Gambit", "Najdorf Sicilian", "Sharp calculation"],
+  "configSchema": {}
+}

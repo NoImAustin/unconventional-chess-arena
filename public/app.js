@@ -93,6 +93,8 @@ const router = {
       app.openOpponentPicker(v.id);
     });
     renderGrid('home-recent-bots', recentBots, (b) => router.go('bot-detail', { id: b.id }));
+    renderRecentGames();
+    renderPuzzle();
     const statsEl = document.getElementById('home-stats');
     if (statsEl) {
       const house = state.bots.filter((b) => b.category === 'house').length;
@@ -104,6 +106,7 @@ const router = {
   },
   async _renderArena() {
     await loadBots();
+    renderBossRush();
     const grid = document.getElementById('arena-grid');
     const empty = document.getElementById('arena-empty');
     const selCat = document.getElementById('arena-filter-category');
@@ -293,12 +296,258 @@ function recordGameResult(botId, variantId, result) {
     }
   }
 
+  // Boss Rush: winning the current ladder bot advances the ladder.
+  try {
+    if (result === 'win' && state._bossRushBotId && botId === state._bossRushBotId) {
+      const order = bossRushOrder();
+      const idx = order.indexOf(botId);
+      if (idx >= 0 && idx + 1 > bossRushProgress()) setBossRushProgress(idx + 1);
+      state._bossRushBotId = null;
+    }
+  } catch {}
+
   checkAchievements();
   saveStats();
 }
 
-const HOUSE_BOT_IDS = ['luke', 'antoine', 'justice', 'austin', 'nova', 'pip'];
+const HOUSE_BOT_IDS = ['pip', 'milo', 'nova', 'vera', 'austin', 'justice', 'antoine', 'rex', 'luke'];
 const VARIANT_IDS = ['pawn-alternator', 'reverse-chess', 'circular-chess', 'double-trouble', 'infection-chess', 'secret-objectives', 'secret-queen'];
+
+// ---- Boss Rush Ladder (house bots in Elo order) ----
+const BOSS_RUSH_KEY = 'uca_boss_rush';
+function bossRushOrder() {
+  const byId = new Map((state.bots || []).map((b) => [b.id, b]));
+  return [...HOUSE_BOT_IDS].sort((a, b) => {
+    const ea = byId.get(a)?.elo === '????' ? Infinity : Number(byId.get(a)?.elo) || 0;
+    const eb = byId.get(b)?.elo === '????' ? Infinity : Number(byId.get(b)?.elo) || 0;
+    return ea - eb;
+  });
+}
+function bossRushProgress() {
+  try { return Math.max(0, Math.min(bossRushOrder().length, parseInt(localStorage.getItem(BOSS_RUSH_KEY) || '0', 10) || 0)); }
+  catch { return 0; }
+}
+function setBossRushProgress(n) {
+  try { localStorage.setItem(BOSS_RUSH_KEY, String(n)); } catch {}
+}
+function renderBossRush() {
+  const el = document.getElementById('boss-rush-steps');
+  const btn = document.getElementById('boss-rush-btn');
+  if (!el) return;
+  const order = bossRushOrder();
+  const done = bossRushProgress();
+  const byId = new Map((state.bots || []).map((b) => [b.id, b]));
+  el.innerHTML = order.map((id, i) => {
+    const b = byId.get(id);
+    const cls = i < done ? ' done' : i === done ? ' current' : '';
+    const mark = i < done ? ' ✓' : '';
+    return `<span class="boss-step${cls}">${i + 1}. ${escapeHtml(b ? b.name : id)}${mark}</span>`;
+  }).join('');
+  if (btn) {
+    const cur = order[done];
+    const curBot = cur ? byId.get(cur) : null;
+    btn.textContent = done >= order.length ? 'Ladder cleared — run it again' : curBot ? `Face ${curBot.name} next` : 'Start Boss Rush';
+  }
+}
+window.app = window.app || {};
+window.app.startBossRush = () => {
+  const order = bossRushOrder();
+  let idx = bossRushProgress();
+  if (idx >= order.length) { setBossRushProgress(0); idx = 0; }
+  const botId = order[idx];
+  state._bossRushBotId = botId;
+  app.openColorPicker({ variantId: 'standard', botId, bossRush: true });
+};
+window.app.startMystery = () => {
+  state._bossRushBotId = null;
+  app.openColorPicker({ variantId: 'standard', botId: null, mystery: true });
+};
+
+// ---- Recent saved games (this device) ----
+const RECENT_GAMES_KEY = 'uca_recent_games';
+function loadRecentGames() {
+  try { const v = JSON.parse(localStorage.getItem(RECENT_GAMES_KEY) || '[]'); return Array.isArray(v) ? v.filter((g) => g && g.id) : []; }
+  catch { return []; }
+}
+function saveRecentGame(st) {
+  const entry = {
+    id: st.id || state.gameId,
+    botId: st.revealedBotId || state.botId || null,
+    botName: state.botUI ? state.botUI.name : 'Opponent',
+    variantId: state.variantId,
+    result: state.result || st.result,
+    moves: (state.history || []).map((h) => h.san).filter(Boolean),
+    date: new Date().toISOString(),
+  };
+  try {
+    const list = [entry, ...loadRecentGames().filter((g) => g.id !== entry.id)].slice(0, 12);
+    localStorage.setItem(RECENT_GAMES_KEY, JSON.stringify(list));
+  } catch {}
+}
+function renderRecentGames() {
+  const el = document.getElementById('recent-games-list');
+  if (!el) return;
+  const list = loadRecentGames();
+  if (!list.length) {
+    el.innerHTML = '<p class="settings-note">No finished games yet. Play one and it will appear here.</p>';
+    return;
+  }
+  el.innerHTML = list.map((g) => {
+    const when = new Date(g.date).toLocaleDateString();
+    const res = g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Drew';
+    return `<div class="recent-game"><div><strong>${escapeHtml(g.botName)}</strong> <span class="meta">· ${escapeHtml(g.variantId)} · ${res} · ${g.moves.length} moves · ${when}</span></div><button class="btn btn-outline" onclick="app.replayGame('${g.id}')">Review</button></div>`;
+  }).join('');
+}
+window.app.replayGame = async (id) => {
+  try {
+    const res = await fetch(`${API}/game/${id}/state`, { headers: authHeaders() });
+    if (!res.ok) { notify('That saved game has expired on the server. Finished games are kept for a while, not forever.', true); return; }
+    const st = await res.json();
+    st._replay = true;
+    state._replayState = st;
+    state.mystery = false;
+    router.go('game');
+  } catch { notify('Could not load that game.', true); }
+};
+
+// ---- Daily Puzzle ----
+let puzzleBoard = null;
+let puzzleData = null;
+let puzzleSelected = null;
+let puzzleSolved = false;
+function puzzleStreak() {
+  try { return JSON.parse(localStorage.getItem('uca_puzzle_streak') || '{"streak":0,"solved":""}'); }
+  catch { return { streak: 0, solved: '' }; }
+}
+function markPuzzleSolved(dateKey) {
+  const cur = puzzleStreak();
+  if (cur.solved === dateKey) return cur.streak;
+  const y = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const streak = cur.solved === y ? (cur.streak || 0) + 1 : 1;
+  try { localStorage.setItem('uca_puzzle_streak', JSON.stringify({ streak, solved: dateKey })); } catch {}
+  return streak;
+}
+async function renderPuzzle() {
+  const statusEl = document.getElementById('puzzle-status');
+  try {
+    const res = await fetch(`${API}/daily-puzzle`);
+    if (!res.ok) throw new Error('puzzle unavailable');
+    puzzleData = await res.json();
+  } catch {
+    const t = document.getElementById('puzzle-title');
+    if (t) t.textContent = 'Daily Puzzle is unavailable right now.';
+    return;
+  }
+  puzzleSelected = null;
+  puzzleSolved = puzzleStreak().solved === puzzleData.dateKey;
+  const title = document.getElementById('puzzle-title');
+  const goal = document.getElementById('puzzle-goal');
+  const note = document.getElementById('puzzle-streak-note');
+  if (title) title.textContent = puzzleData.title;
+  if (goal) goal.textContent = `${puzzleData.goal} — ${puzzleData.turn === 'w' ? 'White' : 'Black'} to move.`;
+  if (statusEl) statusEl.textContent = puzzleSolved ? 'Solved today ✓ Come back tomorrow for a new one.' : '';
+  if (note) {
+    const s = puzzleStreak();
+    note.textContent = s.streak ? `Current streak: ${s.streak} day${s.streak === 1 ? '' : 's'}.` : 'A new position every day. Solve it to start a streak.';
+  }
+  if (puzzleBoard) { try { puzzleBoard.destroy(); } catch {} puzzleBoard = null; }
+  puzzleBoard = new Chessboard('puzzle-board', {
+    orientation: puzzleData.turn === 'b' ? 'black' : 'white',
+    onSquareClick: (sq) => onPuzzleSquare(sq),
+  });
+  puzzleBoard.setBoard(puzzleData.board);
+}
+async function onPuzzleSquare(sq) {
+  if (!puzzleData || puzzleSolved) return;
+  const statusEl = document.getElementById('puzzle-status');
+  const moves = puzzleData.verboseMoves || [];
+  if (!puzzleSelected) {
+    const mine = moves.filter((m) => m.from === sq);
+    if (mine.length) {
+      puzzleSelected = sq;
+      puzzleBoard.setSelection(sq, [...new Set(mine.map((m) => m.to))]);
+    }
+    return;
+  }
+  const candidates = moves.filter((m) => m.from === puzzleSelected && m.to === sq);
+  if (!candidates.length) {
+    const mine = moves.filter((m) => m.from === sq);
+    if (mine.length) { puzzleSelected = sq; puzzleBoard.setSelection(sq, [...new Set(mine.map((m) => m.to))]); }
+    else { puzzleSelected = null; puzzleBoard.clearSelection(); }
+    return;
+  }
+  try {
+    const res = await fetch(`${API}/daily-puzzle/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dateKey: puzzleData.dateKey, from: puzzleSelected, to: sq }),
+    });
+    const data = await res.json();
+    if (data.correct) {
+      puzzleSolved = true;
+      const streak = markPuzzleSolved(puzzleData.dateKey);
+      if (statusEl) statusEl.textContent = `Correct — ${data.solution}. Streak: ${streak} day${streak === 1 ? '' : 's'}.`;
+      puzzleBoard.setLastMove(puzzleSelected, sq);
+      puzzleBoard.clearSelection();
+      puzzleSelected = null;
+      const note = document.getElementById('puzzle-streak-note');
+      if (note) note.textContent = `Current streak: ${streak} day${streak === 1 ? '' : 's'}.`;
+    } else if (statusEl) {
+      statusEl.textContent = 'Not that one — try again.';
+      puzzleSelected = null;
+      puzzleBoard.clearSelection();
+    }
+  } catch { if (statusEl) statusEl.textContent = 'Could not check that move. Try again.'; }
+}
+window.app.showPuzzleHint = () => {
+  const el = document.getElementById('puzzle-status');
+  if (el && puzzleData) el.textContent = puzzleData.hint;
+};
+
+// ---- Mystery guess widget ----
+function renderMysteryGuess() {
+  const wrap = document.getElementById('mystery-guess');
+  if (!wrap) return;
+  wrap.style.display = state.mystery ? 'block' : 'none';
+  if (!state.mystery) return;
+  const sel = document.getElementById('mystery-guess-select');
+  const result = document.getElementById('mystery-guess-result');
+  if (sel && !sel.dataset.bound) {
+    sel.dataset.bound = '1';
+    sel.addEventListener('change', () => { state._mysteryGuess = sel.value || null; });
+  }
+  if (sel && sel.options.length <= 1 && (state.bots || []).length) {
+    sel.innerHTML = '<option value="">Make your guess…</option>' + (state.bots || []).map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
+  }
+  if (state.status === 'over' && state.revealedBotId && result) {
+    const name = (state.bots || []).find((b) => b.id === state.revealedBotId)?.name || state.revealedBotId;
+    result.textContent = state._mysteryGuess
+      ? (state._mysteryGuess === state.revealedBotId ? `Correct — it was ${name}.` : `It was ${name}, not your guess.`)
+      : `The mystery bot was ${name}.`;
+  }
+}
+
+// ---- Game Review Coach ----
+window.app.loadCoach = async () => {
+  const out = document.getElementById('coach-result');
+  if (!out || !state.gameId) return;
+  out.textContent = 'Analyzing your moves…';
+  try {
+    const res = await fetch(`${API}/game/${state.gameId}/review`, { headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Review failed');
+    if (!data.supported) { out.textContent = data.note || 'Coach unavailable for this variant.'; return; }
+    let html = `<div>Accuracy (moves within 50cp of best): <strong>${data.accuracy}%</strong> <span style="color:var(--text-muted)">(${data.goodMoves}/${data.playerMoves} good moves)</span></div>`;
+    if (data.turningPoints && data.turningPoints.length) {
+      html += data.turningPoints.map((t) => `<div class="coach-turn"><strong>Move ${t.moveNumber}. ${escapeHtml(t.san)}</strong> — ${t.label}, about ${t.lossCp}cp lost. Engine preferred <strong>${escapeHtml(t.bestSan)}</strong>.</div>`).join('');
+    } else {
+      html += '<div style="margin-top:6px">No big turning points — clean game.</div>';
+    }
+    out.innerHTML = html;
+  } catch (e) {
+    out.textContent = 'Coach could not review this game: ' + e.message;
+  }
+};
 
 function achievementDefinitions() {
   return [
@@ -311,7 +560,7 @@ function achievementDefinitions() {
     { id: 'bot-collector', name: 'Bot Collector', desc: 'Beat 5 different bots.' },
     { id: 'bot-safari', name: 'Bot Safari', desc: 'Beat 15 different bots.' },
     { id: 'master-of-all', name: 'Master of All', desc: 'Beat all 26 casual bots.' },
-    { id: 'house-breaker', name: 'House Breaker', desc: 'Beat all 6 house bots.' },
+    { id: 'house-breaker', name: 'House Breaker', desc: 'Beat every house bot.' },
     { id: 'centurion', name: 'Centurion', desc: 'Play 100 games.' },
     { id: 'marathon', name: 'Marathon', desc: 'Play 250 games.' },
     { id: 'variant-explorer', name: 'Variant Explorer', desc: 'Play every variant at least once.' },
@@ -472,16 +721,16 @@ async function renderLeaderboard() {
       <span class="leaderboard-rank">${rank}</span>
       <span class="leaderboard-name">${escapeHtml(e.name)}${mine ? ' <span class="badge badge-elo">You</span>' : ''}</span>
       <span class="leaderboard-meta">${e.botsBeaten} bots beaten · ${e.wins} wins · ${e.gamesPlayed} games</span>
-      <span class="leaderboard-value">${e.botsBeaten} / 32</span>
+      <span class="leaderboard-value">${e.botsBeaten} / ${state.bots.length || 35}</span>
     </div>`;
   }).join('') + `<p class="settings-note" style="margin-top:10px">Ranked by bots beaten, then wins. Guest stats stay on this device; sign in to appear here.</p>`;
 }
 
-window.app = {
+window.app = Object.assign(window.app || {}, {
   startBotGame: (botId) => {
     app.openColorPicker({ variantId: 'standard', botId });
   },
-};
+});
 
 // ---- Board themes (settings) ----
 const BOARD_THEMES = [
@@ -631,6 +880,9 @@ window.app.selectColor = (choice) => {
   const pending = state._pendingGame || {};
   state.variantId = pending.variantId || 'standard';
   state.botId = pending.botId || null;
+  state.mystery = !!pending.mystery;
+  state._mysteryGuess = null;
+  if (pending.bossRush) state._bossRushBotId = pending.botId || null;
   state.playerColor = choice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : choice;
   router.go('game');
 };
@@ -1093,6 +1345,16 @@ async function initGame() {
   state.history = [];
   state.captures = { w: [], b: [] };
   state.thinking = false;
+  // Recent-games replay: open the saved final position instead of creating a game.
+  if (state._replayState) {
+    const st = state._replayState;
+    state._replayState = null;
+    applyGameState(st);
+    renderGame();
+    return;
+  }
+  const coachOut = document.getElementById('coach-result');
+  if (coachOut) coachOut.textContent = '';
   // Secret Objectives / Secret Queen must have an opponent — ask first, never default silently
   if ((state.variantId === 'secret-objectives' || state.variantId === 'secret-queen') && !state.botId) {
     app.openOpponentPicker(state.variantId);
@@ -1104,7 +1366,8 @@ async function initGame() {
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         variantId: state.variantId,
-        botId: state.botId || null,
+        botId: state.mystery ? 'mystery' : (state.botId || null),
+        mystery: !!state.mystery,
         playerColor: state.playerColor,
         botConfig: state.botConfig || {},
       }),
@@ -1167,6 +1430,10 @@ function applyGameState(st) {
   state.secretReveal = st.secretReveal || null;
   state.botUI = st.botUI;
   state.botStats = st.botStats;
+  state.mystery = !!st.mystery;
+  state._isReplay = !!st._replay;
+  state.revealedBotId = st.revealedBotId || null;
+  if (st.revealedBotId) state.botId = st.revealedBotId;
   state.botColor = st.botColor || (state.playerColor === 'w' ? 'b' : 'w');
   state.history = st.history || [];
   state.captures = st.captures || { w: [], b: [] };
@@ -1232,6 +1499,10 @@ function renderGame() {
   const page = document.getElementById('page-game');
   page.style.display = 'block';
   page.classList.add('block');
+
+  renderMysteryGuess();
+  const coachPanel = document.getElementById('coach-panel');
+  if (coachPanel) coachPanel.style.display = state.status === 'over' && state.variantId === 'standard' ? 'block' : 'none';
 
   // Player bars: opponent on top, you at the bottom (chess.com style)
   const botName = state.botUI ? state.botUI.name : 'Opponent';
@@ -1879,9 +2150,10 @@ function showGameOver(st) {
 
   // Record the result for stats/achievements — once per game only
   // (showGameOver can be re-triggered by re-renders).
-  if (state._recordedGameId !== state.gameId) {
+  if (state._recordedGameId !== state.gameId && !state._isReplay) {
     state._recordedGameId = state.gameId;
     recordGameResult(state.botId, state.variantId, result);
+    saveRecentGame(st);
   }
 
   // Post-game signup nudge for guests

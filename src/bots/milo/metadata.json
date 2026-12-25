@@ -1,0 +1,14 @@
+{
+  "id": "milo",
+  "name": "Milo",
+  "description": "A friendly 1000-Elo learner who is starting to see tactics but still drops pieces on hopeful days. Warm, stubborn, and very beatable.",
+  "difficulty": "beginner",
+  "category": "house",
+  "icon": "pawn",
+  "elo": 1000,
+  "version": "1.0.0",
+  "author": "Unconventional Chess Arena",
+  "tags": ["house", "rated"],
+  "specialAbilities": ["Hopeful pawn pushes", "Occasional hanging pieces"],
+  "configSchema": {}
+}
